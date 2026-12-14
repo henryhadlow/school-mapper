@@ -572,7 +572,8 @@ for u in keep:
 #            from the Year 7 offers of the eight nearest schools
 #   reach  = a * floor * (first preferences per place) ^ b
 # with a and b fitted to cut-off distances that councils have published
-# (pipeline/catchment_calibration.csv).
+# (pipeline/catchment_calibration.csv). A school with a published distance shows that
+# instead ("cp"); the estimate is only for schools without one.
 import zipfile  # noqa: E402
 
 AD_YEARS = ["202425", "202526", "202627"]
@@ -599,6 +600,8 @@ if azip.exists():
         s["ad_q"] = [r1(f1.at[u, y] / off.at[u, y], 2) if pd.notna(off.at[u, y]) and pd.notna(f1.at[u, y]) else None for y in AD_YEARS]
         # children placed here who had not asked for it: the school had room for everyone who applied
         s["ad_spare"] = bool(pd.notna(pref.at[u, Y]) and pref.at[u, Y] < 0.995 * off.at[u, Y])
+        s["_spare"] = {y: bool(pd.notna(pref.at[u, y]) and pd.notna(off.at[u, y]) and pref.at[u, y] < 0.995 * off.at[u, y]) for y in AD_YEARS}
+        s["_q"] = dict(zip(AD_YEARS, s["ad_q"]))
     pool = [s for s in schools if s.get("low") is not None and s["low"] <= 11 and "ad_off" in s]
     la_, lo_ = np.radians([s["lat"] for s in pool]), np.radians([s["lon"] for s in pool])
     offs = np.array([s["ad_off"] for s in pool], dtype=float)
@@ -612,26 +615,43 @@ if azip.exists():
         s["_floor"] = math.sqrt(offs[i] / (math.pi * density)) * (1 if s.get("sex") == "Mixed" else math.sqrt(2))
     cal = pd.read_csv(ROOT / "pipeline" / "catchment_calibration.csv", dtype={"urn": str})
     cal = cal[cal.urn.isin(by_urn)]
-    cal = cal[[("_floor" in by_urn[u]) and by_urn[u]["ad_f1"] > 0 for u in cal.urn]]
-    cy = np.log([m * 1.609344 / by_urn[u]["_floor"] for u, m in zip(cal.urn, cal.miles)])
-    cx = np.column_stack([np.ones(len(cal)), np.log([by_urn[u]["ad_f1"] / by_urn[u]["ad_off"] for u in cal.urn])])
+    cal["ay"] = [f"{y}{(y + 1) % 100:02d}" for y in cal.year]
+    for r in cal.itertuples():
+        by_urn[r.urn]["cp"] = {"km": r1(r.km, 2), "y": int(r.year), "by": r.la, **({"hi": r1(r.km_max, 2)} if pd.notna(r.km_max) else {})}
+    # fit only where a single distance decided the last place: not banded, all-through, faith or
+    # selective schools, and not schools that had room for everyone that year
+    def fits(r):
+        s = by_urn[r.urn]
+        return ("_floor" in s and pd.isna(r.km_max) and s["low"] >= 11 and not s.get("faith") and s.get("adm") != "Selective"
+                and s["_q"].get(r.ay) and not s["_spare"].get(r.ay))
+    cal = cal[[fits(r) for r in cal.itertuples()]]
+    cy = np.log([k / by_urn[u]["_floor"] for u, k in zip(cal.urn, cal.km)])
+    cx = np.column_stack([np.ones(len(cal)), np.log([by_urn[u]["_q"][y] for u, y in zip(cal.urn, cal.ay)])])
     coef = np.linalg.lstsq(cx, cy, rcond=None)[0]
     loo = []
     for i in range(len(cal)):
         m = np.arange(len(cal)) != i
-        loo.append(abs(cy[i] - cx[i] @ np.linalg.lstsq(cx[m], cy[m], rcond=None)[0]))
+        loo.append(cy[i] - cx[i] @ np.linalg.lstsq(cx[m], cy[m], rcond=None)[0])
+    loo = np.array(loo)
+    for (u, n_, la__, k), e in zip(zip(cal.urn, cal.name, cal.la, cal.km), loo):
+        print(f"   {n_[:36]:36s} {la__:10s} q {by_urn[u]['_q'][cal.ay[cal.urn == u].iloc[0]]:.2f} floor {by_urn[u]['_floor']:.2f} actual {k:.2f} predicted {k / math.exp(e):.2f}")
+    aloo = np.abs(loo)
     adm_meta = {"n": len(cal), "areas": sorted(cal.la.unique()), "a": r1(float(math.exp(coef[0])), 2), "b": r1(float(coef[1]), 2),
-                "typical_error_pct": int(round(100 * (math.exp(float(np.median(loo))) - 1))),
-                "within_half": r1(float(np.mean(np.array(loo) < math.log(1.5))), 2)}
+                "typical_error_pct": int(round(100 * (math.exp(float(np.median(aloo))) - 1))),
+                "within_half": r1(float(np.mean(aloo < math.log(1.5))), 2), "within_double": r1(float(np.mean(aloo < math.log(2))), 2),
+                "worst": r1(float(math.exp(aloo.max())), 1), "published": int(sum("cp" in s for s in schools))}
     print("catchment model:", adm_meta)
     n_est = 0
     for s in pool:
         fl = s.pop("_floor")
-        # no estimate where distance is not what decides: room for all, entry by test, or faith criteria first
-        if s["ad_spare"] or s.get("adm") == "Selective" or s.get("faith") or s["ad_f1"] <= 0:
+        # no estimate where distance is not what decides: room for all, entry by test, faith criteria
+        # first, or an all-through school whose own primary pupils move up first
+        if s["ad_spare"] or s.get("adm") == "Selective" or s.get("faith") or s["ad_f1"] <= 0 or s["low"] < 11:
             continue
         s["catch"] = r1(float(math.exp(coef[0]) * fl * (s["ad_f1"] / s["ad_off"]) ** coef[1]), 2)
         n_est += 1
+    for s in schools:
+        s.pop("_spare", None), s.pop("_q", None), s.pop("_floor", None)
     print("admissions matched", sum("ad_off" in s for s in schools), "| catchment estimates", n_est, "| room for all", sum(bool(s.get("ad_spare")) for s in schools))
 
 # private schools with A-level results: shown as an unranked layer
@@ -706,7 +726,10 @@ meta = {
 json.dump(meta, open(OUT / "meta.json", "w"), indent=1, allow_nan=False)
 with open(OUT / "schools.json", "w") as f:  # one array, one school per line
     f.write("[\n" + ",\n".join(json.dumps(x, separators=(",", ":"), allow_nan=False) for x in schools) + "\n]\n")
-flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded", "al_vay", "ad_q", "al_ci"] if c in df])
+if "cp" in df:  # published last distance offered, flattened for the CSV
+    for k_, c_ in [("km", "pub_km"), ("hi", "pub_km_max"), ("y", "pub_year")]:
+        df[c_] = [x.get(k_) if isinstance(x, dict) else None for x in df.cp]
+flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded", "al_vay", "ad_q", "al_ci", "cp"] if c in df])
 flat.to_csv(OUT / "schools.csv", index=False)
 
 # boundaries: just what the map needs

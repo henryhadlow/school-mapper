@@ -584,6 +584,8 @@ function sixth(s) {
     <p>${s.al_grade ? `Average A-level grade <b>${esc(s.al_grade)}</b>` : ''}${s.al_aab != null ? ` · ${pc(s.al_aab)} reached AAB with two facilitating subjects` : ''}${s.al_n ? ` · ${s.al_n} students in 2025` : ''}.</p>`;
 }
 const kmTxt = v => v < 10 ? v.toFixed(1) + ' km' : Math.round(v) + ' km';
+// radius to draw: the council's published last distance where there is one, else the estimate
+const reach = s => !s || s.priv ? null : s.cp ? (s.ad_spare ? null : s.cp.km) : s.catch != null ? s.catch : null;
 function placeHtml(s) {
   const out = [], M = META.catchment;
   out.push(`${s.y7 ? `<b>${s.y7}</b> pupils in Year 7 this year.` : ''} ${s.adm === 'Selective' ? 'Entry is by 11-plus test.' : s.sel_area ? 'Non-selective, but nearby grammar schools take many high attainers.' : ''} ${s.fg === 'cofe' ? `${esc(s.faith)} school: many keep some places for churchgoing families and offer the rest to anyone. Check the split in its admissions policy.` : s.faith ? `${esc(s.faith)} school: check whether places are tied to religious practice.` : ''}`);
@@ -591,17 +593,29 @@ function placeHtml(s) {
     const q = s.ad_q || [], prev = [['2025', q[1]], ['2024', q[0]]].filter(x => x[1] != null).map(x => `${x[0]}: ${x[1].toFixed(1)}`).join(', ');
     out.push(`For September 2026, <b>${s.ad_f1.toLocaleString('en-GB')}</b> families put it first and <b>${s.ad_off.toLocaleString('en-GB')}</b> places were offered: <b>${(s.ad_f1 / s.ad_off).toFixed(1)}</b> first choices per place${prev ? ` (${prev})` : ''}.`);
   }
-  if (s.catch != null && M) {
-    out.push(`<span class="verdict">Estimated catchment: <b>about ${kmTxt(s.catch)}</b>, probably between ${kmTxt(s.catch / 1.5)} and ${kmTxt(s.catch * 1.5)}.</span>`);
-    if (state.ref && state.ref.full) {
-      const d = km(state.ref, s), r = s.catch;
-      out.push(`<span class="verdict">${esc(state.ref.label)} is <b>${kmTxt(d)}</b> away: ${d <= r / 1.5 ? '<b>well inside</b> the estimate.' : d <= r ? '<b>inside</b> the estimate, but within its margin of error.' : d <= r * 1.5 ? '<b>just outside</b> the estimate, and within its margin of error.' : '<b>outside</b> the estimate.'}</span>`);
-    } else out.push(OPEN ? 'Enter a full postcode to see whether an address falls inside it.' : '');
-    out.push(`The circle on the map is an estimate, not a boundary. It is worked out from how many families chose the school and how many children live nearby, then checked against cut-off distances published for ${M.n} schools in ${M.areas.join(' and ')}: it is typically ${M.typical_error_pct}% out, and one time in five more than 50% out. It cannot see siblings, lotteries, ability bands or feeder schools, and it moves every year. Before buying, look up the last distance offered in the admissions booklet for ${esc(s.la)}.`);
+  const full = state.ref && state.ref.full, d = full ? km(state.ref, s) : null, c = s.cp;
+  const spare = '<span class="verdict">Every child who applied for 2026 was offered a place, so distance did not decide anything.</span> That can change from year to year.';
+  if (c) {
+    const src = `September ${c.y} entry, published by ${esc(c.by)} council`;
+    if (c.hi) {
+      out.push(`<span class="verdict">Places go by ability band, then distance. The last places were offered at between <b>${kmTxt(c.km)}</b> and <b>${kmTxt(c.hi)}</b>, depending on the band (${src}).</span>`);
+      if (full) out.push(`<span class="verdict">${esc(state.ref.label)} is <b>${kmTxt(d)}</b> away: ${d <= c.km ? '<b>inside</b> that distance for every band.' : d <= c.hi ? 'inside for <b>some bands</b>, outside for others.' : '<b>outside</b> for every band.'}</span>`);
+    } else {
+      out.push(`<span class="verdict">Last place offered on distance: <b>${kmTxt(c.km)}</b> from the school (${src}).</span>`);
+      if (full && !s.ad_spare) out.push(`<span class="verdict">${esc(state.ref.label)} is <b>${kmTxt(d)}</b> away: ${d <= c.km * .8 ? '<b>inside</b> that distance.' : d <= c.km ? '<b>inside</b>, but close to the edge.' : d <= c.km * 1.2 ? '<b>just outside</b>.' : '<b>outside</b> that distance.'}</span>`);
+    }
+    if (s.ad_spare) out.push(spare);
+    else if (!full && OPEN) out.push('Enter a full postcode to see whether an address falls inside it.');
+    out.push(`This is the council's own figure, not an estimate${s.ad_spare ? '' : ', and it is the circle on the map'}. It moves every year with the number of siblings and applicants, so check the current admissions booklet for ${esc(s.la)} before relying on it.`);
+  } else if (s.catch != null && M) {
+    out.push(`<span class="verdict">Estimated catchment: <b>about ${kmTxt(s.catch)}</b>, but it could be anywhere from ${kmTxt(s.catch / 2)} to ${kmTxt(s.catch * 2)}.</span>`);
+    if (full) out.push(`<span class="verdict">${esc(state.ref.label)} is <b>${kmTxt(d)}</b> away: ${d <= s.catch / 2 ? '<b>well inside</b> the estimate.' : d <= s.catch ? '<b>inside</b> the estimate, but within its margin of error.' : d <= s.catch * 2 ? '<b>outside</b> the estimate, but within its margin of error.' : '<b>well outside</b> the estimate.'}</span>`);
+    else out.push(OPEN ? 'Enter a full postcode to see whether an address falls inside it.' : '');
+    out.push(`The circle on the map is a rough estimate, not a boundary. It is worked out from how many families put the school first and how many children live nearby, then fitted to the last distances that ${M.areas.length} councils published for ${M.n} schools (${M.areas.join(', ')}). Against those it is typically ${M.typical_error_pct}% out, more than double or less than half the real figure for about one school in ${Math.round(1 / (1 - M.within_double))}, and at worst ${M.worst} times out. It is too small for a school that families from far away put first, and it cannot see siblings, lotteries, ability bands or feeder schools. Before relying on it, look up the last distance offered in the admissions booklet for ${esc(s.la)}.`);
   } else if (s.ad_spare) {
-    out.push('<span class="verdict">Every child who applied for 2026 was offered a place, so distance did not decide anything.</span> That can change from year to year.');
+    out.push(spare);
   } else {
-    out.push(`No catchment estimate: ${s.adm === 'Selective' ? 'places go by test score.' : s.faith ? 'faith criteria come before distance.' : 'no applications figures are published for this school.'} The nearest thing to a catchment is the <b>last distance offered</b>: how far away the furthest child admitted on distance lived. Look it up in the admissions booklet for ${esc(s.la)}.`);
+    out.push(`No catchment estimate: ${s.adm === 'Selective' ? 'places go by test score.' : s.faith ? 'faith criteria come before distance.' : s.low < 11 && s.ad_off ? 'this is an all-through school, and children in its primary years move up first.' : 'no applications figures are published for this school.'} The nearest thing to a catchment is the <b>last distance offered</b>: how far away the furthest child admitted on distance lived. Look it up in the admissions booklet for ${esc(s.la)}.`);
   }
   return out.filter(x => x.trim()).map(x => `<p>${x}</p>`).join('');
 }
@@ -736,8 +750,8 @@ function renderMap() {
   ladLayer.setStyle({ fillColor: css('--land'), fillOpacity: 1, color: css('--land-line'), weight: .7 });
   const surface = css('--surface'), accent = css('--accent');
   const lm = lim(), ink = css('--ink'), cur = current();
-  const ring = cur && !cur.priv && cur.catch != null;
-  if (ring) L.circle([cur.lat, cur.lon], { radius: cur.catch * 1000, color: ink, weight: 1.5, fillColor: ink, fillOpacity: .08, interactive: false }).addTo(refLayer);
+  const ring = reach(cur) != null;
+  if (ring) L.circle([cur.lat, cur.lon], { radius: reach(cur) * 1000, color: ink, weight: 1.5, fillColor: ink, fillOpacity: .08, interactive: false }).addTo(refLayer);
   if (state.ref && !lm.pt && lm.v < 9999) L.circle([state.ref.lat, state.ref.lon], { radius: lm.v * 1000, color: accent, weight: 1.2, dashArray: '5 5', fill: false, interactive: false }).addTo(refLayer);
   view.slice().reverse().forEach(s => {
     const sel = s.urn === state.sel;
@@ -762,7 +776,7 @@ function renderMap() {
   if (state.ref) L.circleMarker([state.ref.lat, state.ref.lon], { radius: 6, color: accent, weight: 3, fillColor: surface, fillOpacity: 1 })
     .bindTooltip(`Measuring from ${esc(state.ref.label)}`, { direction: 'top' }).addTo(refLayer);
   const labels = ['Under 40', '40 to 54', '55 to 69', '70 to 84', '85 and over'];
-  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + (pview.length ? '<span><i class="ring priv"></i>Private, not ranked</span>' : '') + (ring ? '<span><i class="ring catch"></i>Estimated catchment</span>' : '') + (state.ref ? `<span><i class="ring"></i>${esc(state.ref.label)}</span>` : '') + '<button class="btn" id="showall" type="button">Show whole list</button>';
+  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + (pview.length ? '<span><i class="ring priv"></i>Private, not ranked</span>' : '') + (ring ? `<span><i class="ring catch"></i>${cur.cp ? (cur.cp.hi ? 'Last distance offered, tightest band' : 'Last distance offered') : 'Estimated catchment'}</span>` : '') + (state.ref ? `<span><i class="ring"></i>${esc(state.ref.label)}</span>` : '') + '<button class="btn" id="showall" type="button">Show whole list</button>';
 }
 
 function fit() {
@@ -780,8 +794,8 @@ function fit() {
 
 // Zoom in when the chosen school's catchment circle would be too small to read, keeping your postcode in view if it is close.
 function focus(s) {
-  if (!s || s.priv || s.catch == null) return false;
-  const r = s.catch, k = Math.cos(s.lat * Math.PI / 180);
+  const r = reach(s); if (r == null) return false;
+  const k = Math.cos(s.lat * Math.PI / 180);
   const px = r * 1000 / (40075016 * k / Math.pow(2, map.getZoom() + 8));
   if (px >= 30 && map.getBounds().contains([s.lat, s.lon])) return false;
   const d = r * 2.4 / 111, b = L.latLngBounds([[s.lat - d, s.lon - d / k], [s.lat + d, s.lon + d / k]]);
@@ -1041,7 +1055,7 @@ function renderMethod() {
         <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Its weight starts at zero, because it describes a different stage from the GCSE years. If you weight it, a school with no sixth form, or no published figure, counts as average.</li>
         <li><b>Ethnic mix</b>: from the January 2026 school census. Diversity is the chance, out of 100, that two pupils picked at random are from different broad ethnic groups. You can instead weight the share of pupils from one group.</li>
         <li><b>Remain vote</b>: the district’s share voting Remain in the 2016 EU referendum, for anyone who wants a rough guide to local attitudes. Its weight starts at zero.</li>
-        ${META.catchment ? `<li><b>Estimated catchment</b>: no national dataset records how close you must live to get a place. The estimate starts from the radius that would fill the school if every nearby child took a place, then widens it the fewer first-choice applications the school gets per place. It is fitted to ${META.catchment.n} published cut-off distances and is typically ${META.catchment.typical_error_pct}% out. None is given for grammar or faith schools, or where every applicant was offered a place.</li>` : ''}
+        ${META.catchment ? `<li><b>Catchment</b>: no national dataset records how close you must live to get a place. For ${META.catchment.published} schools the page shows the last distance offered that their council published (${META.catchment.areas.join(', ')}). For the rest it shows a rough estimate: the radius that would fill the school if every nearby child took a place, widened the fewer first-choice applications the school gets per place, and fitted to ${META.catchment.n} of the published distances. Tested on schools left out of the fit, it is typically ${META.catchment.typical_error_pct}% out and at worst ${META.catchment.worst} times out. No estimate is given for grammar, faith or all-through schools, or where every applicant was offered a place.</li>` : ''}
         <li><b>Distance</b>: straight line from the postcode you enter${OPEN ? ', found through postcodes.io,' : ''} or from the centre of its district if you give only the first half.</li>
         ${OPEN ? '<li><b>Travel time</b>: the fastest public transport journey from the school to your postcode, leaving at 16:30 next Tuesday. Your browser asks TfL’s journey planner directly, for the schools near enough to matter. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</li>' : ''}
       </ul></div>

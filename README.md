@@ -50,23 +50,34 @@ centre of its schools' postcodes. Public transport times are not stored. On requ
 
 The score is a weighted average of national percentile ranks (among schools with Year 7 entry).
 
-## Admissions and estimated catchment
+## Admissions and catchment
 
 The DfE publishes, for every school, how many families put it first and how many places were
 offered (`ad_f1`, `ad_off`). No national dataset records the last distance offered, so the page
-shows an estimate (`catch`, km) and draws it as a circle round the selected school:
+draws one of two things round the selected school.
+
+**Published distance** (`pub_km`, `pub_year`; `pub_km_max` where the school admits by ability
+band). `pipeline/catchment_calibration.csv` holds the last distance offered that councils have
+published: 42 schools in Leeds, Haringey and Lewisham (2026 entry) and Greenwich (2025 entry).
+Where a school is in that file, the page shows the council's figure and no estimate. Adding a
+council's figures to the file is the most useful improvement anyone can make.
+
+**Estimate** (`catch`, km), for every other school:
 
 - **Floor**: the radius that would fill the school if every nearby child took a place, from the
   Year 7 offers of the eight nearest schools (single-sex schools draw on half the children).
-- **Reach** = a x floor x (first preferences per place)^b, with a and b fitted to cut-off distances
-  councils have published. `pipeline/catchment_calibration.csv` holds those: 27 schools in Leeds
-  and Haringey for 2026 entry. The fit gives a = 1.65, b = -0.96. Left-one-out, the estimate is
-  typically 26% out, and within a factor of 1.5 for 81% of schools.
+- **Reach** = a x floor x (first preferences per place)^b, fitted to the 31 published distances
+  where one distance decided the last place. The fit gives a = 1.67, b = -0.75.
 
-No estimate is given for grammar schools, faith schools, or schools that offered a place to every
-applicant (identified by offers to children who had not named the school; this matched all 48
-schools in the two councils' lists). The estimate cannot see siblings, lotteries, ability banding
-or feeder schools. It is a guide to which schools are worth checking, not a boundary.
+Tested on each school in turn with that school left out of the fit, the estimate is typically
+30% out, within a factor of 1.5 for 74% of schools and a factor of 2 for 87%, and at worst 3.1
+times out. The worst case shows the weakness: Ark Greenwich drew 2.6 first preferences per place,
+many from families living too far away to get in, so the estimate was 0.4 km against a published
+1.32 km. Treat the estimate as a guide to which schools are worth checking, not as a boundary.
+
+No estimate is given for grammar, faith or all-through schools, or for schools that offered a
+place to every applicant (identified by offers to children who had not named the school). The
+estimate cannot see siblings, lotteries, ability banding or feeder schools.
 
 ## Private schools
 
@@ -113,7 +124,7 @@ Checks (printed by `build.py`, stored in `docs/data/meta.json`):
   neighbourhood affluence. Nothing here sees family income above the free-school-meals line,
   parental education or tutoring. Differences under about 0.2 are noise.
 - 2025/26 results are provisional.
-- No national dataset says how close you must live to get a place. The catchment shown is an
-  estimate calibrated on two councils; check each council's admissions booklet for the last
-  distance offered.
+- No national dataset says how close you must live to get a place. Outside the four councils
+  whose published distances are included, the catchment shown is a rough estimate; check each
+  council's admissions booklet for the last distance offered.
 - Many Ofsted grades are old; the inspection year is shown everywhere.
