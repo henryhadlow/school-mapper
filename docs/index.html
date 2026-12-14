@@ -80,8 +80,16 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
 .checks input { accent-color: var(--accent); margin-top: 3px; }
 .refrow { display: flex; gap: 6px; }
 .refrow input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); background: var(--paper); border-radius: 2px; text-transform: uppercase; }
+.refrow input::placeholder { text-transform: none; }
 .btn { padding: 6px 10px; border: 1px solid var(--ink); background: var(--surface); border-radius: 2px; cursor: pointer; font-weight: 500; }
 .btn:hover { background: var(--ink); color: var(--surface); }
+.btn.primary { background: var(--ink); color: var(--surface); }
+.btn.primary:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.start { display: flex; flex-direction: column; gap: 12px; padding: 10px 0 14px; max-width: 46ch; }
+.start h2 { font-size: 30px; }
+.start p { color: var(--muted); }
+.start .refrow input { padding: 9px 10px; font-size: 16px; }
+.start .btn { padding: 9px 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 3px 8px; border: 1px solid var(--line); background: var(--paper); border-radius: 999px; cursor: pointer; font-size: 12.5px; }
 .chip:hover, .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
@@ -105,7 +113,7 @@ main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .summary span { color: var(--muted); }
 .top { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .mapbox { position: sticky; top: 12px; background: var(--surface); border: 1px solid var(--line); height: clamp(480px, calc(100vh - 140px), 800px); display: flex; flex-direction: column; }
-#map { flex: 1; min-height: 420px; background: var(--sea); font-family: var(--body); }
+#map { flex: 1; min-height: 260px; background: var(--sea); font-family: var(--body); }
 .leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); font-size: 10.5px; }
 .leaflet-container a { color: var(--muted); }
 .leaflet-bar a { background: var(--surface); color: var(--ink); border-bottom-color: var(--line); }
@@ -191,7 +199,8 @@ table { border-collapse: collapse; width: 100%; }
 .method ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .method b { color: var(--ink); font-weight: 600; }
 .empty { padding: 28px; color: var(--muted); text-align: center; }
-@media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } .mapbox { position: relative; top: 0; height: 460px; } }
+.top.compact .mapbox { position: relative; top: 0; height: 440px; }  /* before a location is set: keep the table in view */
+@media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } .mapbox { position: relative; top: 0; height: 460px; } .top.compact .mapbox { height: 320px; } .top.compact .detail { order: -1; } }
 @media (max-width: 820px) {
   .sheet { grid-template-columns: minmax(0, 1fr); }
   .controls { position: static; max-height: none; }
@@ -211,21 +220,14 @@ table { border-collapse: collapse; width: 100%; }
   <div class="sheet">
     <aside class="controls" aria-label="Filters and weights">
       <div class="group">
-        <h3>What matters</h3>
-        <p>Each school gets a 0 to 100 score from its national percentile on each measure, weighted as below.</p>
-        <div id="weights"></div>
-        <div class="field">
-          <label for="mixbasis">Ethnic mix measured as</label>
-          <select id="mixbasis"></select>
-        </div>
-        <button class="btn" id="resetw" type="button">Reset weights</button>
-      </div>
-      <div class="group">
         <h3>Where</h3>
-        <form class="refrow" id="refform">
-          <input id="refinput" type="text" aria-label="Postcode district to measure distance from" placeholder="e.g. M20" autocomplete="off" maxlength="8">
-          <button class="btn" type="submit">Set</button>
-        </form>
+        <div class="field">
+          <label for="refinput">Postcode district</label>
+          <form class="refrow" id="refform">
+            <input id="refinput" type="text" placeholder="e.g. M20" autocomplete="off" maxlength="8">
+            <button class="btn" type="submit">Set</button>
+          </form>
+        </div>
         <div class="msg" id="refmsg" role="status"></div>
         <div class="field">
           <label for="within">Within</label>
@@ -234,6 +236,16 @@ table { border-collapse: collapse; width: 100%; }
         </div>
         <button class="btn" id="ptbtn" type="button" hidden>Look up public transport times</button>
         <div class="hint" id="ptnote" role="status"></div>
+      </div>
+      <div class="group">
+        <h3>What matters</h3>
+        <p>Each school gets a 0 to 100 score from its national percentile on each measure, weighted as below.</p>
+        <div id="weights"></div>
+        <div class="field">
+          <label for="mixbasis">Ethnic mix measured as</label>
+          <select id="mixbasis"></select>
+        </div>
+        <button class="btn" id="resetw" type="button">Reset weights</button>
       </div>
       <div class="group">
         <h3>Which schools</h3>
@@ -392,6 +404,7 @@ const times = () => (state.ref && PT[state.ref.label]) || null;
 const ptOK = () => { const t = times(); if (t) for (const k in t) if (t[k] != null) return true; return false; };
 const lim = () => { const [m, v] = state.within.split(':'); return { pt: m === 'pt' && ptOK(), v: +v }; };
 let map, markerLayer, refLayer, ladLayer, markers = new Map();
+const current = () => ALL.find(x => x.urn === state.sel) || (state.ref ? view[0] : null);
 
 function km(a, b) {
   const R = 6371, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
@@ -500,7 +513,8 @@ const seq = i => css('--seq' + (i + 1));
 function renderSummary() {
   const best = view[0];
   $('#summary').innerHTML = `<div><b>${view.length.toLocaleString('en-GB')}</b> <span>state schools ${whereTxt()}${pview.length ? `, plus ${pview.length} private` : ''}</span></div>` +
-    (best ? `<div><span>Top of your list:</span> <strong>${esc(best.name)}</strong><span>, ${esc(best.district || best.la)}</span></div>` : '') + `<div>${GLINK}</div>`;
+    (!state.ref ? '<div><span>Enter a postcode district to rank the schools near you.</span></div>'
+      : best ? `<div><span>Top of your list:</span> <strong>${esc(best.name)}</strong><span>, ${esc(best.district || best.la)}</span></div>` : '') + `<div>${GLINK}</div>`;
 }
 
 function renderTable() {
@@ -586,8 +600,22 @@ function renderPrivate(s, el) {
 }
 
 function renderDetail() {
-  const s = ALL.find(x => x.urn === state.sel) || view[0];
+  const s = current();
   const el = $('#detail');
+  $('.top').classList.toggle('compact', !s && !state.ref);
+  if (!s && !state.ref) {
+    if (!$('#startform')) el.innerHTML = `<div class="start">
+      <h2>Where are you looking?</h2>
+      <p>Enter the first half of a postcode. Schools near it are ranked on exam results adjusted for each school’s intake, and you can change what counts.</p>
+      <form class="refrow" id="startform">
+        <input id="startinput" type="text" aria-label="Postcode district" placeholder="e.g. M20" autocomplete="off" maxlength="8">
+        <button class="btn primary" type="submit">Show schools</button>
+      </form>
+      <div class="msg" id="startmsg" role="status"></div>
+      <p>Or find a school by name above, or pick one from the map or the table. Without a postcode the table ranks every school in England.</p>
+    </div>`;
+    return;
+  }
   if (!s) { el.innerHTML = '<div class="empty">Choose a school from the table or the map.</div>'; return; }
   if (s.priv) { renderPrivate(s, el); return; }
   const o = ofsted(s), nat = META.national || {};
@@ -705,6 +733,7 @@ function renderMap() {
 
 function fit() {
   const lm = lim(), c = state.ref;
+  map.invalidateSize({ animate: false });  // the map box may have just changed height
   if (!c) map.fitBounds(ladLayer.getBounds(), { padding: [8, 8] });
   else if (lm.pt) {
     const pts = view.concat(pview).map(s => [s.lat, s.lon]); pts.push([c.lat - .05, c.lon - .08], [c.lat + .05, c.lon + .08]);
@@ -724,7 +753,7 @@ function select(urn, pan) {
 
 function update(refit) {
   compute();
-  if (!view.some(s => s.urn === state.sel) && !pview.some(s => s.urn === state.sel) && !(state.pinned && state.sel)) state.sel = view[0] ? view[0].urn : null;
+  if (!view.some(s => s.urn === state.sel) && !pview.some(s => s.urn === state.sel) && !(state.pinned && state.sel)) state.sel = state.ref && view[0] ? view[0].urn : null;
   renderSummary(); renderTable(); renderDetail(); renderMap(); renderGuide();
   if (refit) fit();
   save();
@@ -732,7 +761,7 @@ function update(refit) {
 
 function setRef(text) {
   const raw = String(text || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
-  if (!raw) { state.ref = null; $('#refmsg').textContent = ''; $('#refinput').value = ''; syncWithin(); return true; }
+  if (!raw) { state.ref = null; state.sel = null; state.pinned = false; $('#refmsg').textContent = ''; $('#refinput').value = ''; syncWithin(); return true; }
   const m = raw.replace(/\s+/g, '').match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})?$/);
   const code = m ? m[1] : raw.split(' ')[0];
   const hit = OUTC[code];
@@ -847,11 +876,21 @@ function buildControls() {
   $('#resetw').addEventListener('click', () => { COMPONENTS.forEach(c => { state.w[c.k] = c.def; const i = $('#w-' + c.k); i.value = c.def; i.nextElementSibling.textContent = c.def; }); update(false); });
   $('#checks').innerHTML = CHECKS.map(c => `<label for="c-${c.k}"><input type="checkbox" id="c-${c.k}" data-k="${c.k}" ${state.on[c.k] ? 'checked' : ''}><span>${c.label}</span></label>`).join('');
   $('#checks').addEventListener('change', e => { state.on[e.target.dataset.k] = e.target.checked; state.shown = 40; update(false); });
-  $('#refform').addEventListener('submit', e => {
-    e.preventDefault(); const had = !!state.ref;
-    if (!setRef($('#refinput').value)) return;
+  const applyRef = text => {
+    const had = !!state.ref;
+    if (!setRef(text)) return false;
     if (!had && state.ref && state.within === 'km:9999') { state.within = 'km:35'; syncWithin(); }  // a first location narrows the list
+    if (!had) { state.sel = null; state.pinned = false; }
     state.shown = 40; update(true);
+    return true;
+  };
+  $('#refform').addEventListener('submit', e => { e.preventDefault(); applyRef($('#refinput').value); });
+  $('#detail').addEventListener('submit', e => {
+    if (e.target.id !== 'startform') return;
+    e.preventDefault();
+    const v = $('#startinput').value.trim();
+    if (!v) { $('#startmsg').textContent = 'Enter the first half of a postcode, such as M20 or LS6.'; return; }
+    if (!applyRef(v)) { $('#startmsg').textContent = $('#refmsg').textContent; $('#refmsg').textContent = ''; }
   });
   $('#within').addEventListener('change', e => { state.within = e.target.value; state.wantPt = null; state.shown = 40; update(true); });
   $('#ptbtn').addEventListener('click', lookup);
@@ -886,7 +925,7 @@ function strip(cap, sorted, s, v, p) {
   </div>`;
 }
 function renderGuide() {
-  const s = ALL.find(x => x.urn === state.sel) || view[0], A = META.alevel || {};
+  const s = current(), A = META.alevel || {};
   const qv = x => sg(quant(VAS, x)), qa = x => sg(quant(ALV, x)), qp = x => sg(quant(PALV, x));
   $('#guide').innerHTML = `
     <h2>What counts as good</h2>
