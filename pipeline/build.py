@@ -565,6 +565,75 @@ for u in keep:
         s["remain"] = remain[lad]
     schools.append({k: v for k, v in s.items() if v is not None and not (isinstance(v, float) and math.isnan(v))})
 
+# ------------------------------------------------- admissions and catchment
+# First preferences and offers by school (DfE). No national dataset records the last
+# distance offered, so it is estimated:
+#   floor  = radius that would fill the school if every nearby child took a place,
+#            from the Year 7 offers of the eight nearest schools
+#   reach  = a * floor * (first preferences per place) ^ b
+# with a and b fitted to cut-off distances that councils have published
+# (pipeline/catchment_calibration.csv).
+import zipfile  # noqa: E402
+
+AD_YEARS = ["202425", "202526", "202627"]
+adm_meta = None
+azip = RAW / "admissions" / "all.zip"
+if azip.exists():
+    with zipfile.ZipFile(azip) as z:
+        ad = pd.read_csv(z.open([n for n in z.namelist() if "SchoolLevel" in n][0]), dtype=str, encoding="utf-8-sig")
+    ad = ad[(ad.school_phase == "Secondary") & ad.time_period.isin(AD_YEARS) & (ad.entry_year == "7")].copy()
+    ad["urn"] = ad.school_urn.map(current_urn)
+    for c in ["total_number_places_offered", "times_put_as_1st_preference", "number_preferred_offers"]:
+        ad[c] = num(ad[c])
+    ad = ad[ad.total_number_places_offered > 0].sort_values("total_number_places_offered").drop_duplicates(["time_period", "urn"], keep="last")
+    piv = {c: ad.pivot(index="urn", columns="time_period", values=c).reindex(columns=AD_YEARS)
+           for c in ["total_number_places_offered", "times_put_as_1st_preference", "number_preferred_offers"]}
+    off, f1, pref = (piv[c] for c in ["total_number_places_offered", "times_put_as_1st_preference", "number_preferred_offers"])
+    Y = AD_YEARS[-1]
+    by_urn = {s["urn"]: s for s in schools}
+    for s in schools:
+        u = s["urn"]
+        if u not in off.index or pd.isna(off.at[u, Y]) or pd.isna(f1.at[u, Y]):
+            continue
+        s["ad_off"], s["ad_f1"] = int(off.at[u, Y]), int(f1.at[u, Y])
+        s["ad_q"] = [r1(f1.at[u, y] / off.at[u, y], 2) if pd.notna(off.at[u, y]) and pd.notna(f1.at[u, y]) else None for y in AD_YEARS]
+        # children placed here who had not asked for it: the school had room for everyone who applied
+        s["ad_spare"] = bool(pd.notna(pref.at[u, Y]) and pref.at[u, Y] < 0.995 * off.at[u, Y])
+    pool = [s for s in schools if s.get("low") is not None and s["low"] <= 11 and "ad_off" in s]
+    la_, lo_ = np.radians([s["lat"] for s in pool]), np.radians([s["lon"] for s in pool])
+    offs = np.array([s["ad_off"] for s in pool], dtype=float)
+    K = 8
+    for i, s in enumerate(pool):
+        h = np.sin((la_ - la_[i]) / 2) ** 2 + np.cos(la_[i]) * np.cos(la_) * np.sin((lo_ - lo_[i]) / 2) ** 2
+        dkm = 2 * 6371 * np.arcsin(np.sqrt(h))
+        o = np.argsort(dkm)[:K + 1]
+        R = dkm[o[-1]]
+        density = (offs[o].sum() - offs[o[-1]] / 2) / (math.pi * R * R)  # Year 7 children per square km
+        s["_floor"] = math.sqrt(offs[i] / (math.pi * density)) * (1 if s.get("sex") == "Mixed" else math.sqrt(2))
+    cal = pd.read_csv(ROOT / "pipeline" / "catchment_calibration.csv", dtype={"urn": str})
+    cal = cal[cal.urn.isin(by_urn)]
+    cal = cal[[("_floor" in by_urn[u]) and by_urn[u]["ad_f1"] > 0 for u in cal.urn]]
+    cy = np.log([m * 1.609344 / by_urn[u]["_floor"] for u, m in zip(cal.urn, cal.miles)])
+    cx = np.column_stack([np.ones(len(cal)), np.log([by_urn[u]["ad_f1"] / by_urn[u]["ad_off"] for u in cal.urn])])
+    coef = np.linalg.lstsq(cx, cy, rcond=None)[0]
+    loo = []
+    for i in range(len(cal)):
+        m = np.arange(len(cal)) != i
+        loo.append(abs(cy[i] - cx[i] @ np.linalg.lstsq(cx[m], cy[m], rcond=None)[0]))
+    adm_meta = {"n": len(cal), "areas": sorted(cal.la.unique()), "a": r1(float(math.exp(coef[0])), 2), "b": r1(float(coef[1]), 2),
+                "typical_error_pct": int(round(100 * (math.exp(float(np.median(loo))) - 1))),
+                "within_half": r1(float(np.mean(np.array(loo) < math.log(1.5))), 2)}
+    print("catchment model:", adm_meta)
+    n_est = 0
+    for s in pool:
+        fl = s.pop("_floor")
+        # no estimate where distance is not what decides: room for all, entry by test, or faith criteria first
+        if s["ad_spare"] or s.get("adm") == "Selective" or s.get("faith") or s["ad_f1"] <= 0:
+            continue
+        s["catch"] = r1(float(math.exp(coef[0]) * fl * (s["ad_f1"] / s["ad_off"]) ** coef[1]), 2)
+        n_est += 1
+    print("admissions matched", sum("ad_off" in s for s in schools), "| catchment estimates", n_est, "| room for all", sum(bool(s.get("ad_spare")) for s in schools))
+
 # private schools with A-level results: shown as an unranked layer
 private = []
 pg = gi[(gi["EstablishmentTypeGroup (name)"] == "Independent schools") & (num(gi.Easting) > 0) & gi.index.isin(k5last.index)]
@@ -615,6 +684,7 @@ print("A-level VA:", alevel_meta)
 
 meta = {
     "alevel": alevel_meta,
+    "catchment": adm_meta,
     "built": pd.Timestamp.now().strftime("%Y-%m-%d"),
     "n_schools": len(schools),
     "national": nat,
@@ -627,6 +697,7 @@ meta = {
         "census": "DfE Schools, pupils and their characteristics, January 2026 census",
         "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
         "gias": "DfE Get Information about Schools, 13 December 2026",
+        "admissions": "DfE Secondary and primary school applications and offers, 2026 entry (first preferences and offers by school); cut-off distances published by Leeds and Haringey councils",
         "ks5": "DfE 16 to 19 performance, school-level A-level results and value added, 2023/24 and 2024/25",
         "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
         "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results",
@@ -635,7 +706,7 @@ meta = {
 json.dump(meta, open(OUT / "meta.json", "w"), indent=1, allow_nan=False)
 with open(OUT / "schools.json", "w") as f:  # one array, one school per line
     f.write("[\n" + ",\n".join(json.dumps(x, separators=(",", ":"), allow_nan=False) for x in schools) + "\n]\n")
-flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded", "al_vay"] if c in df])
+flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded", "al_vay", "ad_q", "al_ci"] if c in df])
 flat.to_csv(OUT / "schools.csv", index=False)
 
 # boundaries: just what the map needs

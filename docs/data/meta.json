@@ -4,6 +4,17 @@
   "year_to_year_r": 0.66,
   "r_with_adjusted_progress": 0.17
  },
+ "catchment": {
+  "n": 27,
+  "areas": [
+   "Haringey",
+   "Leeds"
+  ],
+  "a": 1.65,
+  "b": -0.96,
+  "typical_error_pct": 26,
+  "within_half": 0.81
+ },
  "built": "2026-12-14",
  "n_schools": 3295,
  "national": {
@@ -196,6 +207,7 @@
   "census": "DfE Schools, pupils and their characteristics, January 2026 census",
   "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
   "gias": "DfE Get Information about Schools, 13 December 2026",
+  "admissions": "DfE Secondary and primary school applications and offers, 2026 entry (first preferences and offers by school); cut-off distances published by Leeds and Haringey councils",
   "ks5": "DfE 16 to 19 performance, school-level A-level results and value added, 2023/24 and 2024/25",
   "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
   "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results"

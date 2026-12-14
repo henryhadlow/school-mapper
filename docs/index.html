@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>School mapper</title>
-<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the ethnic mix of pupils, the local 2016 Remain vote and distance from a postcode district, then search for any school by name and compare schools in a sortable table, a map and a detail panel. Private schools can be overlaid using A-level value added, the one measure published for both sectors. A guide explains what adjusted progress and A-level value added mean and what counts as a good score. Settings can be shared as a link. Built from DfE, Ofsted, FFT Education Datalab and Census data.">
+<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the ethnic mix of pupils, the local 2016 Remain vote and distance from a postcode district, then search for any school by name and compare schools in a sortable table, a map and a detail panel. Private schools can be overlaid using A-level value added, the one measure published for both sectors. A guide explains what adjusted progress and A-level value added mean and what counts as a good score. Settings can be shared as a link. Built from DfE, Ofsted, FFT Education Datalab and Census data. Each school also shows first-choice applications per place and an estimated catchment radius.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -124,6 +124,10 @@ main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .legend .ring { background: transparent; border: 2px solid var(--accent); }
 .legend .ring.priv { border-color: var(--ink); }
+.legend .btn { margin-left: auto; padding: 2px 8px; font-size: 12.5px; color: var(--ink); }
+.legend .btn:hover { color: var(--surface); }
+.legend .ring.catch { border: 1.5px solid var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.verdict { color: var(--ink) !important; font-size: 13.5px !important; }
 .hint { color: var(--muted); font-size: 12.5px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { font-weight: 500; font-size: 13px; }
@@ -222,13 +226,14 @@ table { border-collapse: collapse; width: 100%; }
       <div class="group">
         <h3>Where</h3>
         <div class="field">
-          <label for="refinput">Postcode district</label>
+          <label for="refinput">Postcode</label>
           <form class="refrow" id="refform">
-            <input id="refinput" type="text" placeholder="e.g. M20" autocomplete="off" maxlength="8">
+            <input id="refinput" type="text" placeholder="e.g. M20 or M20 2RN" autocomplete="off" maxlength="9">
             <button class="btn" type="submit">Set</button>
           </form>
         </div>
         <div class="msg" id="refmsg" role="status"></div>
+        <div class="hint" id="refnote"></div>
         <div class="field">
           <label for="within">Within</label>
           <select id="within"></select>
@@ -253,7 +258,7 @@ table { border-collapse: collapse; width: 100%; }
       </div>
       <div class="group" id="sharegroup" hidden>
         <h3>Share</h3>
-        <p>The address of this page updates as you change settings. Bookmark it, or copy it, to come back to the same view.</p>
+        <p>The address of this page updates as you change settings. Bookmark it, or copy it, to come back to the same view. It includes the postcode you entered.</p>
         <button class="btn" id="copylink" type="button">Copy link</button>
         <div class="hint" id="copymsg" role="status"></div>
       </div>
@@ -320,7 +325,7 @@ const COMPONENTS = [
   { k: 'of_score', label: 'Ofsted', hint: 'Latest graded inspection', def: 1 },
   { k: 'mixed', label: 'Ethnic mix', hint: 'Pupils at the school, measured as set below', def: 0 },
   { k: 'remain', label: 'Remain vote, 2016', hint: 'District share voting Remain in the EU referendum', def: 0 },
-  { k: 'near', label: 'Close to your postcode', hint: 'Nearer scores higher. Needs a postcode district below', def: 2 },
+  { k: 'near', label: 'Close to your postcode', hint: 'Nearer scores higher. Needs a postcode', def: 2 },
 ];
 const CHECKS = [
   { k: 'Mixed', label: 'Mixed schools', def: true },
@@ -353,11 +358,12 @@ const OPEN = /github\.io$|^localhost$|^127\./.test(location.hostname);
 const BINS = [40, 55, 70, 85];
 // name, lat, lon, zoom level from which the label shows
 const TOWNS = [['London', 51.507, -0.128, 5], ['Birmingham', 52.48, -1.9, 5], ['Manchester', 53.48, -2.24, 5], ['Leeds', 53.8, -1.55, 5], ['Newcastle', 54.98, -1.61, 5], ['Bristol', 51.45, -2.59, 5], ['Norwich', 52.63, 1.3, 5], ['Plymouth', 50.37, -4.14, 5], ['Liverpool', 53.41, -2.98, 6.5], ['Sheffield', 53.38, -1.47, 6.5], ['Nottingham', 52.95, -1.15, 6.5], ['Southampton', 50.9, -1.4, 6.5], ['Brighton', 50.83, -0.14, 6.5], ['Cambridge', 52.2, 0.12, 6.5], ['Oxford', 51.75, -1.26, 6.5], ['Exeter', 50.72, -3.53, 6.5], ['York', 53.96, -1.08, 6.5], ['Leicester', 52.63, -1.13, 7], ['Canterbury', 51.28, 1.08, 7], ['Ipswich', 52.06, 1.15, 7], ['Reading', 51.45, -0.97, 7.5], ['Milton Keynes', 52.04, -0.76, 7.5], ['Portsmouth', 50.8, -1.09, 7.5], ['Colchester', 51.89, 0.9, 7.5], ['Hastings', 50.86, 0.57, 7.5], ['Lewes', 50.874, 0.009, 7.5], ['Tunbridge Wells', 51.13, 0.26, 7.5], ['Guildford', 51.24, -0.57, 7.5], ['Chelmsford', 51.73, 0.47, 7.5], ['St Albans', 51.75, -0.34, 7.5], ['Maidstone', 51.27, 0.52, 7.5], ['Southend', 51.54, 0.71, 7.5], ['Winchester', 51.06, -1.31, 7.5], ['Luton', 51.88, -0.42, 8], ['Sevenoaks', 51.27, 0.19, 8.5], ['Croydon', 51.37, -0.1, 9], ['Bromley', 51.4, 0.02, 9], ['Watford', 51.66, -0.4, 9], ['Dartford', 51.44, 0.22, 9], ['Richmond', 51.46, -0.3, 9], ['Greenwich', 51.48, -0.01, 10], ['Dulwich', 51.44, -0.085, 10], ['Hackney', 51.545, -0.055, 10], ['Ealing', 51.51, -0.3, 10]];
-const KEY = 'school-mapper-v1', PTKEY = 'school-mapper-pt';
+const KEY = 'school-mapper-v1', PTKEY = 'school-mapper-pt', PCKEY = 'school-mapper-pc';
 
 const state = { w: {}, on: {}, ref: null, within: 'km:9999', mixBasis: 'diversity', sort: 'score', dir: -1, sel: null, pinned: false, shown: 40 };
 COMPONENTS.forEach(c => state.w[c.k] = c.def);
 CHECKS.forEach(c => state.on[c.k] = c.def);
+let PCS = {};  // full postcodes looked up so far: postcode -> [lat, lon]
 let PT = {};  // public transport minutes looked up so far: postcode district -> school URN -> minutes (null: no route)
 // Settings in the page address win over saved ones, so a shared link always opens the same view.
 function readParams() {
@@ -374,7 +380,7 @@ function readParams() {
 }
 function linkQuery() {
   const q = [];
-  if (state.ref) q.push(['from', state.ref.label]);
+  if (state.ref) q.push(['from', state.ref.label.replace(' ', '')]);
   const [m, v] = (state.wantPt ? 'pt:' + state.wantPt : state.within).split(':');
   if (state.ref && !(m === 'km' && v === '9999')) q.push(['within', m === 'pt' ? v + 'min' : v]);
   COMPONENTS.forEach(c => { if (state.w[c.k] !== c.def) q.push([PKEYS[c.k], state.w[c.k]]); });
@@ -384,6 +390,7 @@ function linkQuery() {
 }
 try {
   PT = JSON.parse(localStorage.getItem(PTKEY) || '{}') || {};
+  PCS = JSON.parse(localStorage.getItem(PCKEY) || '{}') || {};
   const saved = readParams() ? null : JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) {
     Object.assign(state.w, saved.w); Object.assign(state.on, saved.on); state.refCode = saved.refCode;
@@ -517,7 +524,7 @@ const seq = i => css('--seq' + (i + 1));
 function renderSummary() {
   const best = view[0];
   $('#summary').innerHTML = `<div><b>${view.length.toLocaleString('en-GB')}</b> <span>state schools ${whereTxt()}${pview.length ? `, plus ${pview.length} private` : ''}</span></div>` +
-    (!state.ref ? '<div><span>Enter a postcode district to rank the schools near you.</span></div>'
+    (!state.ref ? '<div><span>Enter a postcode to rank the schools near you.</span></div>'
       : best ? `<div><span>Top of your list:</span> <strong>${esc(best.name)}</strong><span>, ${esc(best.district || best.la)}</span></div>` : '') + `<div>${GLINK}</div>`;
 }
 
@@ -536,7 +543,7 @@ function renderTable() {
   tm.textContent = BASIS[state.mixBasis][0];
   tm.title = state.mixBasis === 'diversity' ? 'Chance, out of 100, that two pupils picked at random are from different broad ethnic groups. January 2026' : `${BASIS[state.mixBasis][1]} pupils as a share of the school, January 2026`;
   td.textContent = ptOK() ? 'Travel' : 'Distance';
-  td.title = !state.ref ? 'Set a postcode district to measure distance' : ptOK() ? `Fastest public transport journey to ${state.ref.label}, leaving at 16:30 on a weekday. Straight-line distance where no journey has been looked up.` : `Straight-line distance from the centre of ${state.ref.label}`;
+  td.title = !state.ref ? 'Set a postcode to measure distance' : ptOK() ? `Fastest public transport journey to ${state.ref.label}, leaving at 16:30 on a weekday. Straight-line distance where no journey has been looked up.` : `Straight-line distance from ${state.ref.full ? '' : 'the centre of '}${state.ref.label}`;
   if (!rows.length) {
     $('#rows').innerHTML = `<tr><td colspan="10" class="empty">No schools match. Widen the distance or switch more school types back on.</td></tr>`;
     $('#more').innerHTML = ''; return;
@@ -576,6 +583,28 @@ function sixth(s) {
     ${s.al_band || s.al_ci ? `<p>${s.al_band ? `The DfE rates 2025 as <b>${esc(s.al_band.toLowerCase())}</b>` : 'In 2025'}${s.al_ci ? `${s.al_band ? ';' : ''} the true figure probably lies between ${sg(s.al_ci[0])} and ${sg(s.al_ci[1])}` : ''}.</p>` : ''}
     <p>${s.al_grade ? `Average A-level grade <b>${esc(s.al_grade)}</b>` : ''}${s.al_aab != null ? ` · ${pc(s.al_aab)} reached AAB with two facilitating subjects` : ''}${s.al_n ? ` · ${s.al_n} students in 2025` : ''}.</p>`;
 }
+const kmTxt = v => v < 10 ? v.toFixed(1) + ' km' : Math.round(v) + ' km';
+function placeHtml(s) {
+  const out = [], M = META.catchment;
+  out.push(`${s.y7 ? `<b>${s.y7}</b> pupils in Year 7 this year.` : ''} ${s.adm === 'Selective' ? 'Entry is by 11-plus test.' : s.sel_area ? 'Non-selective, but nearby grammar schools take many high attainers.' : ''} ${s.fg === 'cofe' ? `${esc(s.faith)} school: many keep some places for churchgoing families and offer the rest to anyone. Check the split in its admissions policy.` : s.faith ? `${esc(s.faith)} school: check whether places are tied to religious practice.` : ''}`);
+  if (s.ad_off) {
+    const q = s.ad_q || [], prev = [['2025', q[1]], ['2024', q[0]]].filter(x => x[1] != null).map(x => `${x[0]}: ${x[1].toFixed(1)}`).join(', ');
+    out.push(`For September 2026, <b>${s.ad_f1.toLocaleString('en-GB')}</b> families put it first and <b>${s.ad_off.toLocaleString('en-GB')}</b> places were offered: <b>${(s.ad_f1 / s.ad_off).toFixed(1)}</b> first choices per place${prev ? ` (${prev})` : ''}.`);
+  }
+  if (s.catch != null && M) {
+    out.push(`<span class="verdict">Estimated catchment: <b>about ${kmTxt(s.catch)}</b>, probably between ${kmTxt(s.catch / 1.5)} and ${kmTxt(s.catch * 1.5)}.</span>`);
+    if (state.ref && state.ref.full) {
+      const d = km(state.ref, s), r = s.catch;
+      out.push(`<span class="verdict">${esc(state.ref.label)} is <b>${kmTxt(d)}</b> away: ${d <= r / 1.5 ? '<b>well inside</b> the estimate.' : d <= r ? '<b>inside</b> the estimate, but within its margin of error.' : d <= r * 1.5 ? '<b>just outside</b> the estimate, and within its margin of error.' : '<b>outside</b> the estimate.'}</span>`);
+    } else out.push(OPEN ? 'Enter a full postcode to see whether an address falls inside it.' : '');
+    out.push(`The circle on the map is an estimate, not a boundary. It is worked out from how many families chose the school and how many children live nearby, then checked against cut-off distances published for ${M.n} schools in ${M.areas.join(' and ')}: it is typically ${M.typical_error_pct}% out, and one time in five more than 50% out. It cannot see siblings, lotteries, ability bands or feeder schools, and it moves every year. Before buying, look up the last distance offered in the admissions booklet for ${esc(s.la)}.`);
+  } else if (s.ad_spare) {
+    out.push('<span class="verdict">Every child who applied for 2026 was offered a place, so distance did not decide anything.</span> That can change from year to year.');
+  } else {
+    out.push(`No catchment estimate: ${s.adm === 'Selective' ? 'places go by test score.' : s.faith ? 'faith criteria come before distance.' : 'no applications figures are published for this school.'} The nearest thing to a catchment is the <b>last distance offered</b>: how far away the furthest child admitted on distance lived. Look it up in the admissions booklet for ${esc(s.la)}.`);
+  }
+  return out.filter(x => x.trim()).map(x => `<p>${x}</p>`).join('');
+}
 function renderPrivate(s, el) {
   const pm = med(P.map(x => x.al_va).filter(v => v != null).sort((a, b) => a - b));
   el.innerHTML = `
@@ -610,9 +639,9 @@ function renderDetail() {
   if (!s && !state.ref) {
     if (!$('#startform')) el.innerHTML = `<div class="start">
       <h2>Where are you looking?</h2>
-      <p>Enter the first half of a postcode. Schools near it are ranked on exam results adjusted for each school’s intake, and you can change what counts.</p>
+      <p>Enter a postcode, or just its first half. Schools near it are ranked on exam results adjusted for each school’s intake, and you can change what counts.</p>
       <form class="refrow" id="startform">
-        <input id="startinput" type="text" aria-label="Postcode district" placeholder="e.g. M20" autocomplete="off" maxlength="8">
+        <input id="startinput" type="text" aria-label="Postcode" placeholder="e.g. M20 or M20 2RN" autocomplete="off" maxlength="9">
         <button class="btn primary" type="submit">Show schools</button>
       </form>
       <div class="msg" id="startmsg" role="status"></div>
@@ -698,8 +727,7 @@ function renderDetail() {
     </div>
     <div class="sect">
       <h3>Getting a place</h3>
-      <p>${s.y7 ? `<b>${s.y7}</b> pupils in Year 7 this year.` : ''} ${s.adm === 'Selective' ? 'Entry is by 11-plus test.' : s.sel_area ? 'Non-selective, but nearby grammar schools take many high attainers.' : ''} ${s.fg === 'cofe' ? `${esc(s.faith)} school: many keep some places for churchgoing families and offer the rest to anyone. Check the split in its admissions policy.` : s.faith ? `${esc(s.faith)} school: check whether places are tied to religious practice.` : ''}</p>
-      <p>No national dataset records how close you must live to get in. The nearest thing to a catchment is the <b>last distance offered</b>: how far away the furthest child admitted on distance lived. It moves every year. Before buying, look it up in the admissions booklet for ${esc(s.la)}.</p>
+      ${placeHtml(s)}
     </div>`;
 }
 
@@ -707,7 +735,9 @@ function renderMap() {
   markerLayer.clearLayers(); refLayer.clearLayers(); markers.clear();
   ladLayer.setStyle({ fillColor: css('--land'), fillOpacity: 1, color: css('--land-line'), weight: .7 });
   const surface = css('--surface'), accent = css('--accent');
-  const lm = lim(), ink = css('--ink');
+  const lm = lim(), ink = css('--ink'), cur = current();
+  const ring = cur && !cur.priv && cur.catch != null;
+  if (ring) L.circle([cur.lat, cur.lon], { radius: cur.catch * 1000, color: ink, weight: 1.5, fillColor: ink, fillOpacity: .08, interactive: false }).addTo(refLayer);
   if (state.ref && !lm.pt && lm.v < 9999) L.circle([state.ref.lat, state.ref.lon], { radius: lm.v * 1000, color: accent, weight: 1.2, dashArray: '5 5', fill: false, interactive: false }).addTo(refLayer);
   view.slice().reverse().forEach(s => {
     const sel = s.urn === state.sel;
@@ -732,7 +762,7 @@ function renderMap() {
   if (state.ref) L.circleMarker([state.ref.lat, state.ref.lon], { radius: 6, color: accent, weight: 3, fillColor: surface, fillOpacity: 1 })
     .bindTooltip(`Measuring from ${esc(state.ref.label)}`, { direction: 'top' }).addTo(refLayer);
   const labels = ['Under 40', '40 to 54', '55 to 69', '70 to 84', '85 and over'];
-  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + (pview.length ? '<span><i class="ring priv"></i>Private, not ranked</span>' : '') + (state.ref ? `<span><i class="ring"></i>${esc(state.ref.label)}</span>` : '');
+  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + (pview.length ? '<span><i class="ring priv"></i>Private, not ranked</span>' : '') + (ring ? '<span><i class="ring catch"></i>Estimated catchment</span>' : '') + (state.ref ? `<span><i class="ring"></i>${esc(state.ref.label)}</span>` : '') + '<button class="btn" id="showall" type="button">Show whole list</button>';
 }
 
 function fit() {
@@ -748,11 +778,24 @@ function fit() {
   } else map.fitBounds(ladLayer.getBounds(), { padding: [8, 8] });
 }
 
+// Zoom in when the chosen school's catchment circle would be too small to read, keeping your postcode in view if it is close.
+function focus(s) {
+  if (!s || s.priv || s.catch == null) return false;
+  const r = s.catch, k = Math.cos(s.lat * Math.PI / 180);
+  const px = r * 1000 / (40075016 * k / Math.pow(2, map.getZoom() + 8));
+  if (px >= 30 && map.getBounds().contains([s.lat, s.lon])) return false;
+  const d = r * 2.4 / 111, b = L.latLngBounds([[s.lat - d, s.lon - d / k], [s.lat + d, s.lon + d / k]]);
+  if (state.ref && km(state.ref, s) < r * 5) b.extend([state.ref.lat, state.ref.lon]);
+  map.fitBounds(b, { maxZoom: 14, padding: [24, 24] });
+  return true;
+}
 function select(urn, pan) {
   state.sel = urn;
   renderTable(); renderDetail(); renderMap(); renderGuide();
   const s = ALL.find(x => x.urn === urn);
+  if (focus(s)) return true;
   if (pan && s && !map.getBounds().pad(-0.05).contains([s.lat, s.lon])) map.panTo([s.lat, s.lon]);
+  return false;
 }
 
 function update(refit) {
@@ -763,16 +806,36 @@ function update(refit) {
   save();
 }
 
-function setRef(text) {
+async function findPostcode(pcode) {
+  if (PCS[pcode]) return PCS[pcode];
+  if (!OPEN) return null;
+  try {
+    const r = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pcode.replace(' ', '')));
+    if (!r.ok) return null;
+    const d = (await r.json()).result;
+    if (!d || d.latitude == null) return null;
+    PCS[pcode] = [+d.latitude.toFixed(5), +d.longitude.toFixed(5)];
+    try { localStorage.setItem(PCKEY, JSON.stringify(PCS)); } catch (e) {}
+    return PCS[pcode];
+  } catch (e) { return null; }
+}
+async function setRef(text) {
   const raw = String(text || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
-  if (!raw) { state.ref = null; state.sel = null; state.pinned = false; $('#refmsg').textContent = ''; $('#refinput').value = ''; syncWithin(); return true; }
+  if (!raw) { state.ref = null; state.sel = null; state.pinned = false; $('#refmsg').textContent = ''; $('#refnote').textContent = ''; $('#refinput').value = ''; syncWithin(); return true; }
   const m = raw.replace(/\s+/g, '').match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})?$/);
   const code = m ? m[1] : raw.split(' ')[0];
   const hit = OUTC[code];
-  if (!hit) { $('#refmsg').textContent = `No postcode district “${raw}”. Enter the first half of a postcode, such as M20 or LS6.`; return false; }
+  if (!hit) { $('#refmsg').textContent = `No postcode district “${raw}”. Enter a postcode, or its first half, such as M20 or LS6.`; return false; }
+  let ref = { label: code, lat: hit[0], lon: hit[1] }, note = OPEN ? 'Distances are from the centre of the district. Enter a full postcode for exact ones.' : '';
+  if (m && m[2]) {
+    const pcode = code + ' ' + m[2], c = await findPostcode(pcode);
+    if (c) { ref = { label: pcode, lat: c[0], lon: c[1], full: true }; note = ''; }
+    else note = OPEN ? `Could not find ${pcode}, so distances are from the centre of ${code}.` : `Distances are from the centre of ${code}. Full postcodes work on the published site.`;
+  }
   $('#refmsg').textContent = '';
-  state.ref = { label: code, lat: hit[0], lon: hit[1] };
-  $('#refinput').value = code;
+  $('#refnote').textContent = note;
+  state.ref = ref;
+  $('#refinput').value = ref.label;
   $('#ptnote').textContent = '';
   syncWithin();
   return true;
@@ -789,8 +852,8 @@ function syncWithin() {
   if (!el.value) { state.within = state.ref ? 'km:35' : 'km:9999'; el.value = state.within; }
   el.disabled = !state.ref;
   $('#ptbtn').hidden = !(OPEN && state.ref);
-  $('#withinnote').textContent = !state.ref ? 'Set a postcode district to filter by distance.'
-    : ok ? `Travel times are from the school to the centre of ${state.ref.label}, leaving at 16:30 on a weekday. A time limit only counts schools already looked up.`
+  $('#withinnote').textContent = !state.ref ? 'Set a postcode to filter by distance.'
+    : ok ? `Travel times are from the school to ${state.ref.full ? '' : 'the centre of '}${state.ref.label}, leaving at 16:30 on a weekday. A time limit only counts schools already looked up.`
     : OPEN ? 'Travel times come from TfL’s journey planner, which covers London and the home counties.' : '';
 }
 let looking = false;
@@ -846,8 +909,7 @@ function buildFinder() {
   };
   const pick = s => {
     state.pinned = true; input.value = s.name; close();
-    select(s.urn, false);
-    map.setView([s.lat, s.lon], Math.max(map.getZoom(), 11));
+    if (!select(s.urn, false)) map.setView([s.lat, s.lon], Math.max(map.getZoom(), 11));
   };
   input.addEventListener('input', () => {
     const words = input.value.toLowerCase().replace(/[’']/g, '').split(/\s+/).filter(Boolean);
@@ -880,9 +942,9 @@ function buildControls() {
   $('#resetw').addEventListener('click', () => { COMPONENTS.forEach(c => { state.w[c.k] = c.def; const i = $('#w-' + c.k); i.value = c.def; i.nextElementSibling.textContent = c.def; }); update(false); });
   $('#checks').innerHTML = CHECKS.map(c => `<label for="c-${c.k}"><input type="checkbox" id="c-${c.k}" data-k="${c.k}" ${state.on[c.k] ? 'checked' : ''}><span>${c.label}</span></label>`).join('');
   $('#checks').addEventListener('change', e => { state.on[e.target.dataset.k] = e.target.checked; state.shown = 40; update(false); });
-  const applyRef = text => {
+  const applyRef = async text => {
     const had = !!state.ref;
-    if (!setRef(text)) return false;
+    if (!await setRef(text)) return false;
     if (!had && state.ref && state.within === 'km:9999') { state.within = 'km:35'; syncWithin(); }  // a first location narrows the list
     if (!had) { state.sel = null; state.pinned = false; }
     state.shown = 40; update(true);
@@ -893,11 +955,12 @@ function buildControls() {
     if (e.target.id !== 'startform') return;
     e.preventDefault();
     const v = $('#startinput').value.trim();
-    if (!v) { $('#startmsg').textContent = 'Enter the first half of a postcode, such as M20 or LS6.'; return; }
-    if (!applyRef(v)) { $('#startmsg').textContent = $('#refmsg').textContent; $('#refmsg').textContent = ''; }
+    if (!v) { $('#startmsg').textContent = 'Enter a postcode, or its first half, such as M20 or LS6.'; return; }
+    applyRef(v).then(ok => { if (!ok && $('#startmsg')) { $('#startmsg').textContent = $('#refmsg').textContent; $('#refmsg').textContent = ''; } });
   });
   $('#within').addEventListener('change', e => { state.within = e.target.value; state.wantPt = null; state.shown = 40; update(true); });
   $('#ptbtn').addEventListener('click', lookup);
+  $('#legend').addEventListener('click', e => { if (e.target.id === 'showall') fit(); });
   $('#sharegroup').hidden = !OPEN;
   $('#copylink').addEventListener('click', () => {
     const url = location.origin + location.pathname + (linkQuery() ? '?' + linkQuery() : ''), msg = $('#copymsg');
@@ -978,8 +1041,9 @@ function renderMethod() {
         <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Its weight starts at zero, because it describes a different stage from the GCSE years. If you weight it, a school with no sixth form, or no published figure, counts as average.</li>
         <li><b>Ethnic mix</b>: from the January 2026 school census. Diversity is the chance, out of 100, that two pupils picked at random are from different broad ethnic groups. You can instead weight the share of pupils from one group.</li>
         <li><b>Remain vote</b>: the district’s share voting Remain in the 2016 EU referendum, for anyone who wants a rough guide to local attitudes. Its weight starts at zero.</li>
-        <li><b>Distance</b>: straight line from the centre of the postcode district.</li>
-        ${OPEN ? '<li><b>Travel time</b>: the fastest public transport journey from the school to the centre of your postcode district, leaving at 16:30 next Tuesday. Your browser asks TfL’s journey planner directly, for the schools near enough to matter. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</li>' : ''}
+        ${META.catchment ? `<li><b>Estimated catchment</b>: no national dataset records how close you must live to get a place. The estimate starts from the radius that would fill the school if every nearby child took a place, then widens it the fewer first-choice applications the school gets per place. It is fitted to ${META.catchment.n} published cut-off distances and is typically ${META.catchment.typical_error_pct}% out. None is given for grammar or faith schools, or where every applicant was offered a place.</li>` : ''}
+        <li><b>Distance</b>: straight line from the postcode you enter${OPEN ? ', found through postcodes.io,' : ''} or from the centre of its district if you give only the first half.</li>
+        ${OPEN ? '<li><b>Travel time</b>: the fastest public transport journey from the school to your postcode, leaving at 16:30 next Tuesday. Your browser asks TfL’s journey planner directly, for the schools near enough to matter. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</li>' : ''}
       </ul></div>
     <div><h3>Private schools</h3>
       <p>Private schools are not ranked. Most enter pupils for IGCSEs, which the GCSE tables exclude, and no pupil background data is published for them, so adjusted progress cannot be worked out.</p>
@@ -1013,10 +1077,10 @@ function initMap(lads) {
 }
 
 Promise.all(['data/schools.json', 'data/meta.json', 'data/outcodes.json', 'data/lads.json', 'data/private.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); })))
-  .then(([schools, meta, outc, lads, priv]) => {
+  .then(async ([schools, meta, outc, lads, priv]) => {
     S = schools; P = priv; ALL = S.concat(P); META = meta; OUTC = outc;
     prepare(); buildControls(); buildFinder(); initMap(lads);
-    if (!state.refCode || !setRef(state.refCode)) setRef('');
+    if (!state.refCode || !await setRef(state.refCode)) await setRef('');
     if (state.sel && !ALL.some(s => s.urn === state.sel)) { state.sel = null; state.pinned = false; }
     renderMethod(); update(true);
     document.addEventListener('click', e => {

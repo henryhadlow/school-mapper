@@ -24,16 +24,16 @@ left out takes its default.
 
 | Parameter | Meaning | Example |
 |---|---|---|
-| `from` | Postcode district to measure from | `from=M20` |
+| `from` | Postcode to measure from: a full postcode, or just the district | `from=M202RN`, `from=M20` |
 | `within` | Radius in km (10, 20, 35, 60, 100, 160), `all`, or a public transport limit (30, 45, 60 or 75 minutes) | `within=20`, `within=60min` |
 | `va`, `gcse`, `sixth`, `ofsted`, `mix`, `remain`, `near` | Weights, 0 to 10 | `va=5&mix=3` |
 | `mixby` | What the ethnic mix weight measures: `diversity` (default), `mixed`, or one group such as `mwbc`, `ind`, `bc` | `mixby=mixed` |
 | `types` | School types to include, comma separated: `mixed`, `boys`, `girls`, `grammar`, `christian`, `catholic`, `otherfaith`, `small`, `private` | `types=mixed,boys,grammar` |
 | `school` | URN of the school to open | `school=137181` |
 
-Public transport times are not stored. On request the browser asks the TfL journey planner
-(London and the home counties) for the journey from each nearby school to the centre of the chosen
-district, leaving at 16:30 on a weekday, and keeps the answers in local storage.
+A full postcode is turned into coordinates in the browser by postcodes.io; a district uses the
+centre of its schools' postcodes. Public transport times are not stored. On request the browser asks the TfL journey planner
+(London and the home counties) for the journey from each nearby school to that point, leaving at 16:30 on a weekday, and keeps the answers in local storage.
 
 ## What is measured
 
@@ -49,6 +49,24 @@ district, leaving at 16:30 on a weekday, and keeps the answers in local storage.
 | Travel time | TfL journey planner, queried from the browser | Fastest public transport journey from the school to the centre of the chosen district, leaving 16:30 on a weekday. |
 
 The score is a weighted average of national percentile ranks (among schools with Year 7 entry).
+
+## Admissions and estimated catchment
+
+The DfE publishes, for every school, how many families put it first and how many places were
+offered (`ad_f1`, `ad_off`). No national dataset records the last distance offered, so the page
+shows an estimate (`catch`, km) and draws it as a circle round the selected school:
+
+- **Floor**: the radius that would fill the school if every nearby child took a place, from the
+  Year 7 offers of the eight nearest schools (single-sex schools draw on half the children).
+- **Reach** = a x floor x (first preferences per place)^b, with a and b fitted to cut-off distances
+  councils have published. `pipeline/catchment_calibration.csv` holds those: 27 schools in Leeds
+  and Haringey for 2026 entry. The fit gives a = 1.65, b = -0.96. Left-one-out, the estimate is
+  typically 26% out, and within a factor of 1.5 for 81% of schools.
+
+No estimate is given for grammar schools, faith schools, or schools that offered a place to every
+applicant (identified by offers to children who had not named the school; this matched all 48
+schools in the two councils' lists). The estimate cannot see siblings, lotteries, ability banding
+or feeder schools. It is a guide to which schools are worth checking, not a boundary.
 
 ## Private schools
 
@@ -95,6 +113,7 @@ Checks (printed by `build.py`, stored in `docs/data/meta.json`):
   neighbourhood affluence. Nothing here sees family income above the free-school-meals line,
   parental education or tutoring. Differences under about 0.2 are noise.
 - 2025/26 results are provisional.
-- No national dataset says how close you must live to get a place. Check each council's admissions
-  booklet for the last distance offered.
+- No national dataset says how close you must live to get a place. The catchment shown is an
+  estimate calibrated on two councils; check each council's admissions booklet for the last
+  distance offered.
 - Many Ofsted grades are old; the inspection year is shown everywhere.
