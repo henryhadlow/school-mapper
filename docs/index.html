@@ -316,7 +316,7 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const COMPONENTS = [
   { k: 'va', label: 'Adjusted progress', hint: 'Results against schools with similar pupils', def: 5 },
   { k: 'a8m', label: 'GCSE results', hint: 'Attainment 8, three-year average', def: 3 },
-  { k: 'al_va', label: 'Sixth form', hint: 'A-level results against students with the same GCSEs', def: 1 },
+  { k: 'al_va', label: 'Sixth form', hint: 'A-level results against students with the same GCSEs. No sixth form counts as average', def: 0 },
   { k: 'of_score', label: 'Ofsted', hint: 'Latest graded inspection', def: 1 },
   { k: 'mixed', label: 'Ethnic mix', hint: 'Pupils at the school, measured as set below', def: 0 },
   { k: 'remain', label: 'Remain vote, 2016', hint: 'District share voting Remain in the EU referendum', def: 0 },
@@ -462,7 +462,11 @@ function compute() {
   view.forEach(s => {
     s.p.near = state.ref ? 100 * Math.max(0, 1 - (L.pt ? s.pt : s.km) / dmax) : null;
     let t = 0, w = 0;
-    COMPONENTS.forEach(c => { const p = s.p[c.k]; if (p != null && state.w[c.k]) { t += p * state.w[c.k]; w += state.w[c.k]; } });
+    COMPONENTS.forEach(c => {
+      // a school with no sixth-form figure counts as average on that measure; skipping it would credit the school with a sixth form as good as the rest of its record
+      const p = c.k === 'al_va' && s.p.al_va == null ? 50 : s.p[c.k];
+      if (p != null && state.w[c.k]) { t += p * state.w[c.k]; w += state.w[c.k]; }
+    });
     s.score = w ? t / w : null;
     s.partial = COMPONENTS.some(c => state.w[c.k] && s.p[c.k] == null);
   });
@@ -623,7 +627,7 @@ function renderDetail() {
   const comp = [
     bar('Adjusted progress', s.p.va, `${sg(s.va)} ${pTxt('va')}`),
     bar('GCSE results', s.p.a8m, `${f1(s.a8m)} ${pTxt('a8m')}`),
-    bar('Sixth form', s.p.al_va, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
+    bar('Sixth form', s.p.al_va ?? 50, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}: counted as average</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
     bar('Ofsted', s.p.of_score, `${o ? esc(o.word) : '–'} ${pTxt('of_score')}`),
     bar(BASIS[state.mixBasis][0], s.p.mixed, `${mixTxt(s.mixv)} ${pTxt('mixed')}`),
     bar('Remain vote, 2016', s.p.remain, `${pc(s.remain)} ${pTxt('remain')}`),
@@ -971,7 +975,7 @@ function renderMethod() {
     <div><h3>Other measures</h3>
       <ul>
         <li><b>Ofsted</b>: single-word grades ended in 2024 and report cards began in November 2025. Old grades, sub-grades and report cards are mapped to one rough scale. Check the inspection year.</li>
-        <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Schools without a sixth form are scored on the other measures.</li>
+        <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Its weight starts at zero, because it describes a different stage from the GCSE years. If you weight it, a school with no sixth form, or no published figure, counts as average.</li>
         <li><b>Ethnic mix</b>: from the January 2026 school census. Diversity is the chance, out of 100, that two pupils picked at random are from different broad ethnic groups. You can instead weight the share of pupils from one group.</li>
         <li><b>Remain vote</b>: the district’s share voting Remain in the 2016 EU referendum, for anyone who wants a rough guide to local attitudes. Its weight starts at zero.</li>
         <li><b>Distance</b>: straight line from the centre of the postcode district.</li>
