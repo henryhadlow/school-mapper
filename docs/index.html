@@ -63,7 +63,7 @@ a { color: inherit; text-decoration-color: var(--accent); text-underline-offset:
 [hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wrap { max-width: 1500px; margin: 0 auto; padding: 20px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
+.wrap { max-width: 1800px; margin: 0 auto; padding: 20px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
 header.mast { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 28px; border-bottom: 3px solid var(--ink); padding-bottom: 12px; }
 header.mast p { color: var(--muted); max-width: 68ch; }
 .sheet { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -166,6 +166,8 @@ table { border-collapse: collapse; width: 100%; }
 .rank tbody tr:hover { background: var(--paper); }
 .rank tbody tr[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
 .rank td.school { white-space: normal; min-width: 230px; }
+.tnote { color: var(--muted); font-size: 12.5px; padding: 9px 9px 0; position: sticky; left: 0; }
+.rank td small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .rank td.school b { font-weight: 600; display: block; }
 .rank td.school span { color: var(--muted); font-size: 12.5px; }
 .rank td.school .tags { margin-top: 3px; }
@@ -281,15 +283,16 @@ table { border-collapse: collapse; width: 100%; }
         <section class="detail" id="detail" aria-label="Selected school"></section>
       </div>
       <div class="tablebox">
+        <p class="tnote">The small figure under a result is its national percentile: 97th means better than 97% of schools in England. A-level value added is set against state sixth forms.</p>
         <table class="rank" id="rank">
           <thead><tr>
             <th class="l" data-k="rank">#</th>
             <th class="l" data-k="name">School</th>
             <th data-k="score" title="Weighted score, 0 to 100">Score</th>
-            <th data-k="va" title="Grades per subject above or below schools with similar pupils">Adjusted progress</th>
-            <th data-k="a8m" title="Average Attainment 8 score, 2024 to 2026">Attainment 8</th>
+            <th data-k="va" title="Grades per subject above or below schools with similar pupils, and where that puts the school among schools in England">Adjusted progress</th>
+            <th data-k="a8m" title="Average Attainment 8 score, 2024 to 2026, and where that puts the school among schools in England">Attainment 8</th>
             <th data-k="em5_26" title="Pupils with grade 5 or above in English and maths, 2026">Eng &amp; maths 5+</th>
-            <th data-k="al_va" title="A-level value added, 2024 and 2025: grades per A level above or below students with the same GCSE results">A-level VA</th>
+            <th data-k="al_va" title="A-level value added, 2024 and 2025: grades per A level above or below students with the same GCSE results, and where that puts the school among state sixth forms">A-level VA</th>
             <th data-k="of_score" class="l">Ofsted</th>
             <th data-k="mixv" id="th-mixed">Mixed heritage</th>
             <th data-k="dsort" id="th-dist">Distance</th>
@@ -315,6 +318,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const f1 = v => v == null ? '–' : v.toFixed(1);
 const sg = (v, d = 2) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const pc = v => v == null ? '–' : (v < 10 ? v.toFixed(1) : Math.round(v)) + '%';
+// national percentile in words: whole numbers only, because the data cannot support finer
+const pctShort = p => p == null ? '' : p >= 99 ? 'top 1%' : ord(Math.max(1, Math.floor(p)));
+const pctTxt = p => p == null ? '' : p >= 99 ? 'top 1%' : pctShort(p) + ' percentile';
 const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
@@ -553,10 +559,10 @@ function renderTable() {
       <td class="l">${s.rank ?? '–'}</td>
       <td class="l school"><b>${esc(s.name)}</b><span>${esc([s.town, s.district !== s.town ? s.district : null].filter(Boolean).join(', '))}</span><div class="tags">${tags(s)}</div></td>
       <td><span class="score"><b>${s.score == null ? '–' : Math.round(s.score)}</b><span class="track"><i style="left:0;width:${s.score ?? 0}%;background:${seq(binOf(s.score))}"></i></span></span></td>
-      <td>${sg(s.va)}</td>
-      <td>${f1(s.a8m)}</td>
+      <td>${sg(s.va)}<small>${pctShort(s.p.va)}</small></td>
+      <td>${f1(s.a8m)}<small>${pctShort(s.p.a8m)}</small></td>
       <td>${pc(s.em5_26)}</td>
-      <td>${sg(s.al_va)}</td>
+      <td>${sg(s.al_va)}<small>${pctShort(s.p.al_va)}</small></td>
       <td class="l">${s.priv ? '–' : ofHtml(s)}</td>
       <td>${s.priv ? '–' : mixTxt(s.mixv)}</td>
       <td>${dist(s)}</td>
@@ -666,7 +672,7 @@ function renderDetail() {
   if (!s) { el.innerHTML = '<div class="empty">Choose a school from the table or the map.</div>'; return; }
   if (s.priv) { renderPrivate(s, el); return; }
   const o = ofsted(s), nat = META.national || {};
-  const pTxt = k => s.p[k] == null ? "<small>no data</small>" : `<small>${ord(Math.min(99, Math.max(1, Math.round(s.p[k]))))} percentile</small>`;
+  const pTxt = k => s.p[k] == null ? "<small>no data</small>" : `<small>${pctTxt(s.p[k])}</small>`;
   const comp = [
     bar('Adjusted progress', s.p.va, `${sg(s.va)} ${pTxt('va')}`),
     bar('GCSE results', s.p.a8m, `${f1(s.a8m)} ${pTxt('a8m')}`),
