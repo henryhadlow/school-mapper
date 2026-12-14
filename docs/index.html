@@ -573,7 +573,7 @@ function renderTable() {
       <td>${pc(s.em5_26)}</td>
       <td>${sg(s.al_va)}<small>${pctShort(s.p.al_va)}</small></td>
       <td class="l">${s.priv ? '–' : ofHtml(s)}</td>
-      <td>${s.priv ? '–' : mixTxt(s.mixv)}</td>
+      <td>${s.priv ? '–' : `${mixTxt(s.mixv)}<small>${pctShort(s.p.mixed)}</small>`}</td>
       <td>${dist(s)}</td>
     </tr>`).join('');
   $('#more').innerHTML = rows.length > state.shown ? `<button class="btn" type="button" id="morebtn">Show 40 more of ${rows.length.toLocaleString('en-GB')}</button>` : '';
