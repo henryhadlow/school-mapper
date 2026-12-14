@@ -165,7 +165,7 @@ table { border-collapse: collapse; width: 100%; }
 .rank tbody tr { cursor: pointer; }
 .rank tbody tr:hover { background: var(--paper); }
 .rank tbody tr[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
-.rank td.school { white-space: normal; min-width: 230px; }
+.rank td.school { white-space: normal; min-width: 200px; }
 .tnote { color: var(--muted); font-size: 12.5px; padding: 9px 9px 0; position: sticky; left: 0; }
 .rank td small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .rank td.school b { font-weight: 600; display: block; }
@@ -287,7 +287,7 @@ table { border-collapse: collapse; width: 100%; }
         <section class="detail" id="detail" aria-label="Selected school"></section>
       </div>
       <div class="tablebox">
-        <p class="tnote">The small figure under a result is its national percentile: 97th means better than 97% of schools in England. A-level value added is set against state sixth forms.</p>
+        <p class="tnote">The small figure under a result is where it stands among schools in England: top 15% means higher than 85% of them. A-level value added is set against state sixth forms.</p>
         <table class="rank" id="rank">
           <thead><tr>
             <th class="l" data-k="rank">#</th>
@@ -322,10 +322,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const f1 = v => v == null ? '–' : v.toFixed(1);
 const sg = (v, d = 2) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const pc = v => v == null ? '–' : (v < 10 ? v.toFixed(1) : Math.round(v)) + '%';
-// national percentile in words: whole numbers only, because the data cannot support finer
-const pctShort = p => p == null ? '' : p >= 99 ? 'top 1%' : ord(Math.max(1, Math.floor(p)));
-const pctTxt = p => p == null ? '' : p >= 99 ? 'top 1%' : pctShort(p) + ' percentile';
-const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+// national standing in words ("top 15%", "bottom 1%"): "85th" reads like a rank. Whole numbers only, because the data cannot support finer
+const pctShort = p => p == null ? '' : p >= 50 ? `top ${Math.max(1, Math.ceil(100 - p))}%` : `bottom ${Math.max(1, Math.ceil(p))}%`;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 const COMPONENTS = [
@@ -681,12 +679,12 @@ function renderDetail() {
   if (!s) { el.innerHTML = '<div class="empty">Choose a school from the table or the map.</div>'; return; }
   if (s.priv) { renderPrivate(s, el); return; }
   const o = ofsted(s), nat = META.national || {};
-  const pTxt = k => s.p[k] == null ? "<small>no data</small>" : `<small>${pctTxt(s.p[k])}</small>`;
+  const pTxt = k => s.p[k] == null ? "<small>no data</small>" : `<small>${pctShort(s.p[k])}</small>`;
   const comp = [
     bar('Adjusted progress', s.p.va, `${sg(s.va)} ${pTxt('va')}`),
     bar('GCSE results', s.p.a8m, `${f1(s.a8m)} ${pTxt('a8m')}`),
     bar('Sixth form', s.p.al_va, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
-    bar('Ofsted', s.p.of_score, `${o ? esc(o.word) : '–'} ${pTxt('of_score')}`),
+    bar('Ofsted', s.p.of_score, o ? esc(o.word) : '–'),
     bar(BASIS[state.mixBasis][0], s.p.mixed, `${mixTxt(s.mixv)} ${pTxt('mixed')}`),
     offered.remain ? bar('Remain vote, 2016', s.p.remain, `${pc(s.remain)} ${pTxt('remain')}`) : '',
   ].join('');
