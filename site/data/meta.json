@@ -1,4 +1,9 @@
 {
+ "alevel": {
+  "ci_half_median": 0.14,
+  "year_to_year_r": 0.66,
+  "r_with_adjusted_progress": 0.17
+ },
  "built": "2026-12-14",
  "n_schools": 3295,
  "national": {

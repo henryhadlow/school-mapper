@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>School mapper</title>
-<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the share of mixed-heritage pupils and distance or public transport time from a postcode district, then search for any school by name, and compare schools in a sortable table, a map and a detail panel. Private schools can be overlaid using A-level value added, the one measure published for both sectors. Built from DfE, Ofsted, FFT Education Datalab, TfL and Census data. A school finder, league table and shortlist tool.">
+<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the share of mixed-heritage pupils and distance or public transport time from a postcode district, then search for any school by name, and compare schools in a sortable table, a map and a detail panel. A guide explains what adjusted progress and A-level value added mean and what counts as a good score. Private schools can be overlaid using A-level value added, the one measure published for both sectors. Built from DfE, Ofsted, FFT Education Datalab, TfL and Census data. A school finder, league table and shortlist tool.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -167,6 +167,23 @@ table { border-collapse: collapse; width: 100%; }
 .of.crit i { background: var(--crit); }
 .of small { color: var(--muted); }
 .more { display: flex; justify-content: center; padding: 12px; }
+.guide { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--ink); padding: 18px 20px 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px 40px; scroll-margin-top: 12px; }
+.guide h2 { grid-column: 1 / -1; font-size: 24px; }
+.guide > div { display: flex; flex-direction: column; gap: 9px; max-width: 68ch; min-width: 0; }
+.guide p, .guide li { color: var(--muted); font-size: 13.5px; }
+.guide ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+.guide b { color: var(--ink); font-weight: 600; }
+.strip { position: relative; padding-top: 20px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.strip .cap { font-weight: 500; color: var(--ink); font-size: 12.5px; margin-bottom: 2px; }
+.strip .segs { display: flex; gap: 2px; height: 14px; }
+.strip .segs i { display: block; }
+.strip .row { position: relative; height: 17px; }
+.strip .row span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+.strip .row span.s { left: 0; transform: none; } .strip .row span.e { left: auto; right: 0; transform: none; }
+.strip .mark { position: absolute; top: 18px; width: 2px; height: 20px; background: var(--ink); margin-left: -1px; }
+.strip .mark b { position: absolute; bottom: 100%; left: 0; white-space: nowrap; font-size: 12px; transform: translateX(-50%); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.strip .mark.lo b { transform: none; } .strip .mark.hi b { transform: translateX(-100%); }
+.glink { font-size: 12.5px; white-space: nowrap; }
 .method { background: var(--surface); border: 1px solid var(--line); padding: 18px 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 32px; }
 .method div { display: flex; flex-direction: column; gap: 7px; max-width: 65ch; }
 .method p, .method li { color: var(--muted); font-size: 13.5px; }
@@ -260,6 +277,8 @@ table { border-collapse: collapse; width: 100%; }
         <div class="more" id="more"></div>
       </div>
 
+      <section class="guide" id="guide" aria-label="What counts as good"></section>
+
       <section class="method" id="method" aria-label="Method and sources"></section>
     </main>
   </div>
@@ -319,7 +338,10 @@ try {
 } catch (e) { /* storage unavailable: defaults apply */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ rev: 2, w: state.w, on: state.on, within: state.within, mixBasis: state.mixBasis, refCode: state.ref && state.ref.label })); } catch (e) {} };
 
-let S = [], P = [], ALL = [], META = {}, OUTC = {}, ALV = [], view = [], pview = [];
+let S = [], P = [], ALL = [], META = {}, OUTC = {}, ALV = [], PALV = [], VAS = [], view = [], pview = [];
+const quant = (sorted, q) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : null;
+const bandOf = p => p == null ? null : p >= 90 ? 'top 10%' : p >= 75 ? 'top quarter' : p > 25 ? 'middle half' : p > 10 ? 'bottom quarter' : 'bottom 10%';
+const GLINK = '<a href="#guide" class="glink">What counts as good?</a>';
 // travel times exist for one starting point only
 const ptOK = () => !!(META.transit && state.ref && state.ref.label === META.transit.from);
 const lim = () => { const [m, v] = state.within.split(':'); return { pt: m === 'pt' && ptOK(), v: +v }; };
@@ -352,9 +374,11 @@ function prepare() {
     const sorted = pool.map(s => s[k]).filter(v => v != null).sort((x, y) => x - y);
     S.forEach(s => { (s.p = s.p || {})[k] = s[k] == null ? null : percentileOf(sorted, s[k]); });
     if (k === 'al_va') ALV = sorted;
+    if (k === 'va') VAS = sorted;
   });
+  PALV = P.map(s => s.al_va).filter(v => v != null).sort((x, y) => x - y);
   S.forEach(s => { s.pm = { mixed: s.p.mixed, mwbc: s.p.mwbc }; });
-  P.forEach(s => { s.p.al_va = s.al_va == null ? null : percentileOf(ALV, s.al_va); });
+  P.forEach(s => { s.p.al_va = s.al_va == null ? null : percentileOf(ALV, s.al_va); s.pp = s.al_va == null ? null : percentileOf(PALV, s.al_va); });
   applyBasis();
 }
 function applyBasis() {
@@ -423,7 +447,7 @@ const seq = i => css('--seq' + (i + 1));
 function renderSummary() {
   const best = view[0];
   $('#summary').innerHTML = `<div><b>${view.length.toLocaleString('en-GB')}</b> <span>state schools ${whereTxt()}${pview.length ? `, plus ${pview.length} private` : ''}</span></div>` +
-    (best ? `<div><span>Top of your list:</span> <strong>${esc(best.name)}</strong><span>, ${esc(best.district || best.la)}</span></div>` : '');
+    (best ? `<div><span>Top of your list:</span> <strong>${esc(best.name)}</strong><span>, ${esc(best.district || best.la)}</span></div>` : '') + `<div>${GLINK}</div>`;
 }
 
 function renderTable() {
@@ -476,7 +500,8 @@ function sixth(s) {
   if (s.al_va == null) return '';
   const y = s.al_vay || [], vmax = Math.max(.6, ...y.filter(v => v != null).map(Math.abs));
   return `<div class="bars">${divbar('2024', y[0], vmax)}${divbar('2025', y[1], vmax)}</div>
-    <p>Grades per A level above or below students across England who had the same GCSE results. Two-year average <b>${sg(s.al_va)}</b>, the ${ord(Math.min(99, Math.max(1, Math.round(s.p.al_va))))} percentile among state schools.</p>
+    <p>Grades per A level above or below students across England who had the same GCSE results. Two-year average <b>${sg(s.al_va)}</b>: ${s.priv ? `<b>${bandOf(s.pp)}</b> of private schools, and ${bandOf(s.p.al_va)} when set against state sixth forms` : `<b>${bandOf(s.p.al_va)}</b> of state sixth forms`}. ${GLINK}</p>
+    ${s.al_band || s.al_ci ? `<p>${s.al_band ? `The DfE rates 2025 as <b>${esc(s.al_band.toLowerCase())}</b>` : 'In 2025'}${s.al_ci ? `${s.al_band ? ';' : ''} the true figure probably lies between ${sg(s.al_ci[0])} and ${sg(s.al_ci[1])}` : ''}.</p>` : ''}
     <p>${s.al_grade ? `Average A-level grade <b>${esc(s.al_grade)}</b>` : ''}${s.al_aab != null ? ` · ${pc(s.al_aab)} reached AAB with two facilitating subjects` : ''}${s.al_n ? ` · ${s.al_n} students in 2025` : ''}.</p>`;
 }
 function renderPrivate(s, el) {
@@ -550,6 +575,7 @@ function renderDetail() {
       <div class="bars">
         ${divbar('2023', s.cp8_23, vmax, 'Datalab')}${divbar('2024', s.cp8_24, vmax)}${divbar('2025', s.ca8_25, vmax)}${divbar('2026', s.ca8_26, vmax)}
       </div>
+      <p>${s.va != null ? `Overall <b>${sg(s.va)}</b>: <b>${bandOf(s.p.va)}</b> of schools in England. ${GLINK}` : ''}</p>
       <p>Grades per subject above or below schools with similar pupils. ${s.p8_24 != null ? `Official Progress 8 in 2024 was <b>${sg(s.p8_24)}</b>${s.p8ci_24 && s.p8ci_24[0] != null ? ` (95% interval ${sg(s.p8ci_24[0])} to ${sg(s.p8ci_24[1])})` : ''}${s.p8boys_24 != null ? `; boys ${sg(s.p8boys_24)}` : ''}${s.p8hpa_24 != null ? `; high prior attainers ${sg(s.p8hpa_24)}` : ''}.` : ''}</p>
     </div>
     <div class="sect">
@@ -636,7 +662,7 @@ function fit() {
 
 function select(urn, pan) {
   state.sel = urn;
-  renderTable(); renderDetail(); renderMap();
+  renderTable(); renderDetail(); renderMap(); renderGuide();
   const s = ALL.find(x => x.urn === urn);
   if (pan && s && !map.getBounds().pad(-0.05).contains([s.lat, s.lon])) map.panTo([s.lat, s.lon]);
 }
@@ -644,7 +670,7 @@ function select(urn, pan) {
 function update(refit) {
   compute();
   if (!view.some(s => s.urn === state.sel) && !pview.some(s => s.urn === state.sel) && !(state.pinned && state.sel)) state.sel = view[0] ? view[0].urn : null;
-  renderSummary(); renderTable(); renderDetail(); renderMap();
+  renderSummary(); renderTable(); renderDetail(); renderMap(); renderGuide();
   if (refit) fit();
   save();
 }
@@ -739,6 +765,47 @@ function buildControls() {
   $('#more').addEventListener('click', e => { if (e.target.id === 'morebtn') { state.shown += 40; renderTable(); } });
 }
 
+function strip(cap, sorted, s, v, p) {
+  const q = [.1, .25, .75, .9].map(x => quant(sorted, x));
+  const col = ['var(--neg)', 'color-mix(in srgb, var(--neg) 45%, var(--mid))', 'var(--mid)', 'color-mix(in srgb, var(--pos) 45%, var(--mid))', 'var(--pos)'];
+  const mark = s && v != null && p != null ? `<div class="mark ${p < 25 ? 'lo' : p > 75 ? 'hi' : ''}" style="left:${Math.min(99.5, Math.max(.5, p))}%"><b>${esc(s.name)} ${sg(v)}</b></div>` : '';
+  return `<div class="strip" role="img" aria-label="${cap}: bottom tenth below ${sg(q[0])}, bottom quarter below ${sg(q[1])}, top quarter above ${sg(q[2])}, top tenth above ${sg(q[3])}">
+    ${mark}
+    <div class="segs">${[10, 15, 50, 15, 10].map((w, i) => `<i style="flex:${w} 0 0;background:${col[i]}"></i>`).join('')}</div>
+    <div class="row">${[10, 25, 75, 90].map((x, i) => `<span style="left:${x}%">${sg(q[i])}</span>`).join('')}</div>
+    <div class="row"><span class="s">Bottom 10%</span><span style="left:50%">Middle half of ${cap}</span><span class="e">Top 10%</span></div>
+  </div>`;
+}
+function renderGuide() {
+  const s = ALL.find(x => x.urn === state.sel) || view[0], A = META.alevel || {};
+  const qv = x => sg(quant(VAS, x)), qa = x => sg(quant(ALV, x)), qp = x => sg(quant(PALV, x));
+  $('#guide').innerHTML = `
+    <h2>What counts as good</h2>
+    <div>
+      <h3>Adjusted progress: the GCSE years</h3>
+      <p>How many GCSE grades per subject pupils score above or below pupils at schools with a similar intake. <b>+0.5 means half a grade higher in every subject.</b> Zero is the result you would expect from that intake anywhere.</p>
+      ${strip('schools', VAS, s && !s.priv ? s : null, s && s.va, s && s.p && s.p.va)}
+      <ul>
+        <li><b>Above ${qv(.75)}</b> is the top quarter of schools. <b>Above ${qv(.9)}</b> is the top tenth, and clearly strong.</li>
+        <li>Between ${qv(.25)} and ${qv(.75)} a school is doing roughly what its intake predicts. Gaps under 0.2 between two schools are noise, so don’t rank schools against each other inside that range.</li>
+        <li>Trust a score more when every year points the same way. The panel for each school shows 2023 to 2026 separately.</li>
+        <li>Below ${qv(.1)} is the bottom tenth. A good Ofsted grade does not cancel that out.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>A-level value added: the sixth form</h3>
+      <p>How many grades per A level students score above or below students across England who started with the same GCSE results and took the same subjects. <b>Across three A levels, +0.33 is one whole grade</b>: ABB in place of BBB.</p>
+      ${strip('state sixth forms', ALV, s && !s.priv ? s : null, s && s.al_va, s && s.p && s.p.al_va)}
+      ${strip('private schools', PALV, s && s.priv ? s : null, s && s.al_va, s && s.pp)}
+      <ul>
+        <li>Zero is the average student in England, across every school and college. Most state school sixth forms sit just below it: ${qa(.5)} is typical and <b>${qa(.75)} is already the top quarter</b>. Above ${qa(.9)} is the top tenth.</li>
+        <li>Private schools run higher: ${qp(.5)} is typical and above ${qp(.9)} is the top tenth. The measure does not adjust for family income, so part of that gap may be intake.</li>
+        <li>One year’s figure is uncertain by about ±${(A.ci_half_median ?? .15).toFixed(2)} at a typical school. The DfE only calls a school above average when that whole range clears zero.</li>
+        <li>It tells you little about the GCSE years. Across state schools the two measures barely move together (correlation ${(A.r_with_adjusted_progress ?? 0).toFixed(2)}, where 1 is perfect agreement), so judge the sixth form separately.</li>
+      </ul>
+    </div>`;
+}
+
 function renderMethod() {
   const M = META.models || {}, V = META.validation || {}, src = META.sources || {};
   const r = k => V[k] ? V[k][0].toFixed(2) : '–';
@@ -798,6 +865,11 @@ Promise.all(['data/schools.json', 'data/meta.json', 'data/outcodes.json', 'data/
     prepare(); buildControls(); buildFinder(); initMap(lads);
     if (!setRef(state.refCode || 'SE3')) setRef('SE3');
     renderMethod(); update(true);
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.glink')) return;
+      e.preventDefault();
+      $('#guide').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    });
     const retheme = () => { renderTable(); renderMap(); };
     new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);

@@ -391,7 +391,7 @@ def ofsted_row(r, b):
 k5 = pd.read_csv(RAW / "ks5" / "perf.csv", dtype=str, low_memory=False)
 k5 = k5[(k5.exam_cohort == "A level") & (k5.disadvantage_status == "Total")].copy()
 k5["urn"] = k5.school_urn.map(current_urn)
-for c in ["end1618_student_count", "aps_per_entry", "value_added", "aab_percent"]:
+for c in ["end1618_student_count", "aps_per_entry", "value_added", "aab_percent", "value_added_lower_ci", "value_added_upper_ci"]:
     k5[c] = num(k5[c])
 k5 = k5[k5.aps_per_entry.notna()].sort_values("end1618_student_count", ascending=False).drop_duplicates(["time_period", "urn"])
 K5Y = ["202324", "202425"]  # value added was not published for 2022/23
@@ -418,6 +418,11 @@ def alevel(u):
     if u in k5last.index:
         L5 = k5last.loc[u]
         o.update({"al_aps": r1(L5.aps_per_entry), "al_grade": clean(L5.aps_per_entry_grade), "al_aab": r1(L5.aab_percent), "al_n": r1(L5.end1618_student_count, 0)})
+        if pd.notna(L5.value_added_lower_ci) and pd.notna(L5.value_added_upper_ci):
+            o["al_ci"] = [r1(L5.value_added_lower_ci, 2), r1(L5.value_added_upper_ci, 2)]
+        band = clean(L5.progress_banding)
+        if band and band != "z":
+            o["al_band"] = band
     return o
 
 
@@ -609,7 +614,18 @@ nat = {
     "mixed_median": r1(census.mixed.median()),
     "mixed_p90": r1(census.mixed.quantile(0.9)),
 }
+# how A-level value added behaves: typical uncertainty, stability, and its link to the GCSE measure
+_ci = (k5last.value_added_upper_ci - k5last.value_added_lower_ci) / 2
+_pair = pd.DataFrame([(x.get("va"), x.get("al_va")) for x in schools if x.get("low") is not None and x["low"] <= 11]).dropna()
+alevel_meta = {
+    "ci_half_median": r1(float(_ci.median()), 2),
+    "year_to_year_r": r1(float(k5va[K5Y[0]].corr(k5va[K5Y[1]])), 2),
+    "r_with_adjusted_progress": r1(float(_pair[0].corr(_pair[1])), 2),
+}
+print("A-level VA:", alevel_meta)
+
 meta = {
+    "alevel": alevel_meta,
     "built": pd.Timestamp.now().strftime("%Y-%m-%d"),
     "n_schools": len(schools),
     "national": nat,
