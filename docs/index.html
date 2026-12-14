@@ -627,7 +627,7 @@ function renderDetail() {
   const comp = [
     bar('Adjusted progress', s.p.va, `${sg(s.va)} ${pTxt('va')}`),
     bar('GCSE results', s.p.a8m, `${f1(s.a8m)} ${pTxt('a8m')}`),
-    bar('Sixth form', s.p.al_va ?? 50, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}: counted as average</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
+    bar('Sixth form', s.p.al_va, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
     bar('Ofsted', s.p.of_score, `${o ? esc(o.word) : '–'} ${pTxt('of_score')}`),
     bar(BASIS[state.mixBasis][0], s.p.mixed, `${mixTxt(s.mixv)} ${pTxt('mixed')}`),
     bar('Remain vote, 2016', s.p.remain, `${pc(s.remain)} ${pTxt('remain')}`),
