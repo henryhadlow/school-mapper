@@ -264,6 +264,10 @@ table { border-collapse: collapse; width: 100%; }
         <button class="btn" id="copylink" type="button">Copy link</button>
         <div class="hint" id="copymsg" role="status"></div>
       </div>
+      <div class="group">
+        <button class="btn" id="startover" type="button">Start again</button>
+        <div class="hint">Clears the postcode, weights and school types, and returns to the opening view. Travel times already looked up are kept.</div>
+      </div>
     </aside>
 
     <main>
@@ -987,6 +991,10 @@ function buildControls() {
   $('#ptbtn').addEventListener('click', lookup);
   $('#legend').addEventListener('click', e => { if (e.target.id === 'showall') fit(); });
   $('#sharegroup').hidden = !OPEN;
+  $('#startover').addEventListener('click', () => {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    if (location.search) location.replace(location.pathname); else location.reload();
+  });
   $('#copylink').addEventListener('click', () => {
     const url = location.origin + location.pathname + (linkQuery() ? '?' + linkQuery() : ''), msg = $('#copymsg');
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => { msg.textContent = 'Link copied.'; }, () => { msg.textContent = 'Copy the address from your browser’s address bar.'; });
