@@ -115,6 +115,8 @@ json.dump(outcodes, open(OUT / "outcodes.json", "w"), separators=(",", ":"))
 perf = pd.read_csv(RAW / "perf" / "ks4_perf.csv", dtype=str, low_memory=False)
 info = pd.read_csv(RAW / "perf" / "ks4_info.csv", dtype=str)
 MAINSTREAM = lambda s: ~s.str.contains("special|Independent|Further education", case=False, na=True)
+# sex of entry as the performance tables record it (GIAS counts a co-ed nursery as "Mixed")
+sexpol = info[info.time_period == "202526"].drop_duplicates("school_urn").set_index("school_urn").sex_policy
 perf = perf[MAINSTREAM(perf.establishment_type_group)].copy()
 info = info[MAINSTREAM(info.establishment_type_group)].copy()
 perf["urn"] = perf.school_urn.map(current_urn)
@@ -383,6 +385,49 @@ def ofsted_row(r, b):
     return o
 
 
+# ------------------------------------------------------- A levels (16 to 18)
+# Value added compares A-level grades with students nationally who had the same GCSE
+# results. It is the one controlled measure published for private schools as well.
+k5 = pd.read_csv(RAW / "ks5" / "perf.csv", dtype=str, low_memory=False)
+k5 = k5[(k5.exam_cohort == "A level") & (k5.disadvantage_status == "Total")].copy()
+k5["urn"] = k5.school_urn.map(current_urn)
+for c in ["end1618_student_count", "aps_per_entry", "value_added", "aab_percent"]:
+    k5[c] = num(k5[c])
+k5 = k5[k5.aps_per_entry.notna()].sort_values("end1618_student_count", ascending=False).drop_duplicates(["time_period", "urn"])
+K5Y = ["202324", "202425"]  # value added was not published for 2022/23
+k5va = k5.pivot(index="urn", columns="time_period", values="value_added").reindex(columns=K5Y)
+k5n = k5.pivot(index="urn", columns="time_period", values="end1618_student_count").reindex(columns=K5Y)
+k5last = k5[k5.time_period == K5Y[-1]].set_index("urn")
+
+
+def town(v):
+    """GIAS town, with ALL-CAPS entries put into title case."""
+    v = clean(v)
+    return v.title() if v and v.isupper() else v
+
+
+def alevel(u):
+    """A-level fields for one school: three-year value added (student-weighted) and latest results."""
+    if u not in k5va.index:
+        return {}
+    v, n = k5va.loc[u], k5n.loc[u].fillna(0)
+    ok = v.notna() & (n > 0)
+    o = {"al_vay": [r1(x, 2) for x in v]}
+    if ok.any():
+        o["al_va"] = r1(float((v[ok] * n[ok]).sum() / n[ok].sum()), 2)
+    if u in k5last.index:
+        L5 = k5last.loc[u]
+        o.update({"al_aps": r1(L5.aps_per_entry), "al_grade": clean(L5.aps_per_entry_grade), "al_aab": r1(L5.aab_percent), "al_n": r1(L5.end1618_student_count, 0)})
+    return o
+
+
+# public transport minutes to the reference point (pipeline/fetch_transit.py), if fetched
+transit = {}
+tfile = ROOT / "data" / "derived" / "transit.csv"
+if tfile.exists():
+    tt = pd.read_csv(tfile, dtype=str)
+    transit = {u: int(float(m)) for u, m in zip(tt.urn, tt.minutes) if isinstance(m, str) and m.strip()}
+
 # ---------------------------------------------------------------- area data
 ts = pd.read_csv(RAW / "area" / "ts021.csv")
 ts = ts.pivot(index="GEOGRAPHY_CODE", columns="C2021_ETH_20_NAME", values="OBS_VALUE")
@@ -455,7 +500,7 @@ for u in keep:
         "lad": lad,
         "district": g_.get("DistrictAdministrative (name)"),
         "region": g_.get("GOR (name)"),
-        "town": clean(g_.get("Town")),
+        "town": town(g_.get("Town")),
         "pc": clean(g_.get("Postcode")),
         "lat": round(float(geo.lat[u]), 5),
         "lon": round(float(geo.lon[u]), 5),
@@ -514,12 +559,47 @@ for u in keep:
             s["largest"] = r1(c.largest, 0)
     if u in of.index:
         s.update(ofsted_row(of.loc[u], base.loc[u] if u in base.index else None))
+    s.update(alevel(u))
+    if u in transit:
+        s["pt"] = transit[u]
     if lad in area.index:
         s["area_mixed"] = r1(area.area_mixed[lad])
         s["area_white"] = r1(area.area_white[lad])
     if lad in remain:
         s["remain"] = remain[lad]
     schools.append({k: v for k, v in s.items() if v is not None and not (isinstance(v, float) and math.isnan(v))})
+
+# private schools with A-level results: shown as an unranked layer
+private = []
+pg = gi[(gi["EstablishmentTypeGroup (name)"] == "Independent schools") & (num(gi.Easting) > 0) & gi.index.isin(k5last.index)]
+plat, plon = osgb_to_wgs84(num(pg.Easting).values, num(pg.Northing).values)
+for (u, g_), la_, lo_ in zip(pg.iterrows(), plat, plon):
+    a = alevel(u)
+    if not a.get("al_n") or a["al_n"] < 20:
+        continue
+    low, high = num(pd.Series([g_["StatutoryLowAge"], g_["StatutoryHighAge"]]))
+    # GIAS calls a boys' school "Mixed" if its nursery or sixth form takes a few girls: go by the roll
+    nb, ng = num(pd.Series([g_.get("NumberOfBoys"), g_.get("NumberOfGirls")])).fillna(0)
+    sex = sexpol.get(u) if sexpol.get(u) in ("Mixed", "Boys", "Girls") else g_.get("Gender (name)")
+    if nb + ng > 0 and max(nb, ng) / (nb + ng) >= 0.9:
+        sex = "Boys" if nb > ng else "Girls"
+    s = {
+        "urn": u, "priv": True, "name": g_["EstablishmentName"], "la": g_.get("LA (name)"),
+        "district": g_.get("DistrictAdministrative (name)"), "region": g_.get("GOR (name)"),
+        "town": town(g_.get("Town")), "pc": clean(g_.get("Postcode")),
+        "lat": round(float(la_), 5), "lon": round(float(lo_), 5),
+        "sex": sex,
+        "faith": clean(g_.get("ReligiousCharacter (name)")),
+        "low": r1(low, 0), "high": r1(high, 0), "sixth": True,
+        "boarders": clean(g_.get("Boarders (name)")) not in (None, "No boarders"),
+        "web": clean(g_.get("SchoolWebsite")), "roll": r1(num(pd.Series([g_.get("NumberOfPupils")]))[0], 0),
+    }
+    s.update(a)
+    if u in transit:
+        s["pt"] = transit[u]
+    private.append({k: v for k, v in s.items() if v is not None and not (isinstance(v, float) and math.isnan(v))})
+with open(OUT / "private.json", "w") as f:
+    f.write("[\n" + ",\n".join(json.dumps(x, separators=(",", ":"), allow_nan=False) for x in private) + "\n]\n")
 
 df = pd.DataFrame(schools)
 elig = df[(df.low <= 11) & (df.get("va").notna())]
@@ -536,11 +616,15 @@ meta = {
     "models": models,
     "validation": validation,
     "weights": W,
+    "transit": {"from": "SE3", "when": "weekday 16:30 departure", "n": len(transit)} if transit else None,
+    "n_private": len(private),
     "sources": {
         "ks4": "DfE Key stage 4 performance, 2025/26 provisional (published 15 Oct 2026); 2024/25 and 2023/24 final",
         "census": "DfE Schools, pupils and their characteristics, January 2026 census",
         "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
         "gias": "DfE Get Information about Schools, 13 December 2026",
+        "ks5": "DfE 16 to 19 performance, school-level A-level results and value added, 2023/24 and 2024/25",
+        "transit": "Transport for London Journey Planner (public transport journey times)",
         "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
         "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results",
     },
@@ -548,7 +632,7 @@ meta = {
 json.dump(meta, open(OUT / "meta.json", "w"), indent=1, allow_nan=False)
 with open(OUT / "schools.json", "w") as f:  # one array, one school per line
     f.write("[\n" + ",\n".join(json.dumps(x, separators=(",", ":"), allow_nan=False) for x in schools) + "\n]\n")
-flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded"] if c in df])
+flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded", "al_vay"] if c in df])
 flat.to_csv(OUT / "schools.csv", index=False)
 
 # boundaries: just what the map needs
@@ -558,6 +642,7 @@ for f in lads["features"]:
     f.pop("id", None)
 json.dump(lads, open(OUT / "lads.json", "w"), separators=(",", ":"))
 
+print("private schools with A levels", len(private), "| state schools with A-level VA", int(df.al_va.notna().sum()), "| transit times", len(transit))
 print("schools", len(schools), "| with value-added", int(df.va.notna().sum()), "| eligible for Y7 entry", len(elig))
 print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "coef"} for k, v in models.items()}, indent=1))
 print(json.dumps(validation, indent=1))

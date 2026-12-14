@@ -24,6 +24,8 @@ FILES = {
     # DfE Key stage 4 performance, 2025/26 release (covers 2023/24 to 2025/26)
     "perf/ks4_info.csv": EES.format("561b00c2-5263-4517-abe9-2c6f8feb1f87"),
     "perf/ks4_perf.csv": EES.format("bf138f04-daa2-4759-b950-937a17a4c675"),
+    # DfE 16 to 19 performance: school-level A-level results and value added
+    "ks5/perf.csv": EES.format("eb2322e3-5976-42f2-ae83-900f26e92bd9"),
     # Ofsted management information: latest, and the last file with an overall grade for every school
     "ofsted/latest.csv": GOV + "6b1824a4c1defdb83a50f5ca/Management_information_-_state-funded_schools_-_latest_inspections_as_at_30_November_2026.csv",
     "ofsted/aug2024.csv": GOV + "66e1478fdb528c56bc8e830c/Management_information_-_state-funded_schools_-_latest_inspections_as_at_31_Aug_2024.csv",

@@ -6,6 +6,8 @@ per-school detail view, with weights you can change.
 - `site/` is the tool: a static page (`index.html`) plus the built data in `site/data/`.
   Serve it with any static server (`python3 -m http.server -d site`) or GitHub Pages.
 - `pipeline/fetch.py` downloads the raw open data into `data/raw/` (not committed).
+- `pipeline/fetch_transit.py` looks up public transport times from each nearby school to one
+  reference point (TfL journey planner) and caches them in `data/derived/transit.csv`.
 - `pipeline/build.py` joins it, fits the adjustment models and writes `site/data/`.
 - `site/data/schools.csv` is the same data as a flat file for spreadsheets.
 
@@ -13,6 +15,7 @@ per-school detail view, with weights you can change.
 pip install pandas numpy openpyxl
 python3 pipeline/fetch.py
 python3 pipeline/build.py
+python3 pipeline/fetch_transit.py   # optional; then run build.py again
 python3 -m http.server -d site 8000
 ```
 
@@ -22,12 +25,23 @@ python3 -m http.server -d site 8000
 |---|---|---|
 | Adjusted progress (`va`) | DfE KS4 results 2024 to 2026; FFT Education Datalab 2023 | Grades per subject above or below schools with similar pupils. See below. |
 | GCSE results | DfE KS4 performance | Attainment 8, three-year average; grade 5+ in English and maths. |
+| Sixth form (`al_va`) | DfE 16 to 18 performance, 2023/24 and 2024/25 | A-level value added: grades per A level above or below students nationally with the same GCSE results. Student-weighted two-year mean. |
 | Ofsted | Ofsted management information | Old overall grades, post-2024 sub-grades and 2025 report cards mapped to one rough 0 to 1 scale. |
-| Mixed-heritage pupils, ethnic mix | DfE school census, January 2026 | Whole-school shares. |
+| Mixed-heritage pupils, ethnic mix | DfE school census, January 2026 | Whole-school shares. The page can count White and Black Caribbean pupils alone or all four mixed groups. |
 | Area context | Census 2021 (TS021); 2016 EU referendum | District share of mixed-heritage residents; Remain share as a blunt proxy for social attitudes. |
 | Distance | GIAS coordinates | Straight line from a postcode district centroid. |
+| Travel time (`pt`) | TfL journey planner | Fastest public transport journey from the school to the reference point, leaving 16:30 on a weekday. Schools within 45 km only. The reference is a district-level point, not an address. |
 
 The score is a weighted average of national percentile ranks (among schools with Year 7 entry).
+
+## Private schools
+
+`site/data/private.json` lists independent schools with A-level results. They are shown as an
+optional, unranked overlay. Their GCSE-stage figures are unusable (IGCSEs are not counted in the
+performance tables) and no pupil background data is published for them, so adjusted progress cannot
+be computed. A-level value added is published on the same basis for both sectors, so it is the one
+like-for-like comparison. It controls for GCSE grades only, not family background, and covers the
+sixth form alone.
 
 ## Adjusted progress
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>School mapper</title>
-<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, Ofsted, the share of mixed-heritage pupils and distance from a postcode district, then search for any school by name, and compare schools in a sortable table, a map and a detail panel. Built from DfE, Ofsted, FFT Education Datalab and Census data. A school finder, league table and shortlist tool.">
+<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the share of mixed-heritage pupils and distance or public transport time from a postcode district, then search for any school by name, and compare schools in a sortable table, a map and a detail panel. Private schools can be overlaid using A-level value added, the one measure published for both sectors. Built from DfE, Ofsted, FFT Education Datalab, TfL and Census data. A school finder, league table and shortlist tool.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -114,6 +114,10 @@ main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .legend .ring { background: transparent; border: 2px solid var(--accent); }
+.legend .ring.priv { border-color: var(--ink); }
+.hint { color: var(--muted); font-size: 12.5px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-weight: 500; font-size: 13px; }
 .detail { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .detail .where { color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -139,12 +143,12 @@ table { border-collapse: collapse; width: 100%; }
 .mini th { color: var(--muted); font-weight: 500; }
 .mini th:first-child, .mini td:first-child { text-align: left; }
 .tablebox { background: var(--surface); border: 1px solid var(--line); overflow-x: auto; }
-.rank th { position: sticky; top: 0; background: var(--surface); font: 600 13px/1.2 var(--display); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); text-align: right; padding: 10px 10px; border-bottom: 2px solid var(--ink); white-space: nowrap; cursor: pointer; user-select: none; }
+.rank th { position: sticky; top: 0; background: var(--surface); font: 600 13px/1.2 var(--display); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); text-align: right; vertical-align: bottom; padding: 10px 9px; border-bottom: 2px solid var(--ink); white-space: normal; cursor: pointer; user-select: none; }
 .rank th:hover { color: var(--ink); }
 .rank th[aria-sort] { color: var(--ink); }
 .rank th[aria-sort="descending"]::after { content: " ▾"; } .rank th[aria-sort="ascending"]::after { content: " ▴"; }
 .rank th.l, .rank td.l { text-align: left; }
-.rank td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; white-space: nowrap; }
+.rank td { padding: 8px 9px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; white-space: nowrap; }
 .rank tbody tr { cursor: pointer; }
 .rank tbody tr:hover { background: var(--paper); }
 .rank tbody tr[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
@@ -192,6 +196,13 @@ table { border-collapse: collapse; width: 100%; }
         <h3>What matters</h3>
         <p>Each school gets a 0 to 100 score from its national percentile on each measure, weighted as below.</p>
         <div id="weights"></div>
+        <div class="field">
+          <label for="mixbasis">Count as mixed heritage</label>
+          <select id="mixbasis">
+            <option value="mwbc">White and Black Caribbean pupils</option>
+            <option value="mixed">All mixed-heritage pupils</option>
+          </select>
+        </div>
         <button class="btn" id="resetw" type="button">Reset weights</button>
       </div>
       <div class="group">
@@ -202,12 +213,11 @@ table { border-collapse: collapse; width: 100%; }
         </form>
         <div class="msg" id="refmsg" role="status"></div>
         <div class="chips" id="presets"></div>
-        <label for="maxkm" style="font-weight:500;font-size:13px">Within</label>
-        <select id="maxkm">
-          <option value="10">10 km</option><option value="20">20 km</option><option value="35">35 km</option>
-          <option value="60">60 km</option><option value="100">100 km</option><option value="160">160 km</option>
-          <option value="9999">Anywhere in England</option>
-        </select>
+        <div class="field">
+          <label for="within">Within</label>
+          <select id="within"></select>
+          <div class="hint" id="withinnote"></div>
+        </div>
       </div>
       <div class="group">
         <h3>Which schools</h3>
@@ -240,9 +250,10 @@ table { border-collapse: collapse; width: 100%; }
             <th data-k="va" title="Grades per subject above or below schools with similar pupils">Adjusted progress</th>
             <th data-k="a8m" title="Average Attainment 8 score, 2024 to 2026">Attainment 8</th>
             <th data-k="em5_26" title="Pupils with grade 5 or above in English and maths, 2026">Eng &amp; maths 5+</th>
+            <th data-k="al_va" title="A-level value added, 2024 and 2025: grades per A level above or below students with the same GCSE results">A-level VA</th>
             <th data-k="of_score" class="l">Ofsted</th>
-            <th data-k="mixed" title="Pupils of mixed heritage, January 2026">Mixed heritage</th>
-            <th data-k="km">Distance</th>
+            <th data-k="mixv" id="th-mixed">Mixed heritage</th>
+            <th data-k="dsort" id="th-dist">Distance</th>
           </tr></thead>
           <tbody id="rows"></tbody>
         </table>
@@ -269,8 +280,9 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const COMPONENTS = [
   { k: 'va', label: 'Adjusted progress', hint: 'Results against schools with similar pupils', def: 5 },
   { k: 'a8m', label: 'GCSE results', hint: 'Attainment 8, three-year average', def: 3 },
+  { k: 'al_va', label: 'Sixth form', hint: 'A-level results against students with the same GCSEs', def: 1 },
   { k: 'of_score', label: 'Ofsted', hint: 'Latest graded inspection', def: 1 },
-  { k: 'mixed', label: 'Mixed-heritage pupils', hint: 'Share of pupils at the school', def: 3 },
+  { k: 'mixed', label: 'Mixed-heritage pupils', hint: 'Share of pupils at the school, counted as set below', def: 3 },
   { k: 'remain', label: 'Liberal-leaning area', hint: 'Proxy: 2016 Remain vote share', def: 1 },
   { k: 'near', label: 'Close to the chosen point', hint: 'Nearer scores higher', def: 2 },
 ];
@@ -279,25 +291,38 @@ const CHECKS = [
   { k: 'Boys', label: 'Boys’ schools', def: true },
   { k: 'Girls', label: 'Girls’ schools', def: false },
   { k: 'selective', label: 'Grammar schools (entry by 11-plus)', def: true },
-  { k: 'faith', label: 'Faith schools (places often depend on religious practice)', def: true },
+  { k: 'cofe', label: 'Church of England and other Christian schools', def: true },
+  { k: 'catholic', label: 'Roman Catholic schools', def: false },
+  { k: 'otherfaith', label: 'Jewish, Muslim, Sikh and Hindu schools', def: false },
   { k: 'small', label: 'Small cohorts (under 50 pupils taking GCSEs)', def: false },
+  { k: 'priv', label: 'Private schools (not ranked: sixth-form figures only)', def: false },
 ];
+const faithGroup = f => !f ? null : /Jewish|Muslim|Islam|Sikh|Hindu/.test(f) ? 'otherfaith' : /Catholic/.test(f) && !/Church of England|Anglican/.test(f) ? 'catholic' : 'cofe';
+const KMS = [10, 20, 35, 60, 100, 160], MINS = [30, 45, 60, 75];
+const BASIS = { mwbc: ['W & B Caribbean', 'White and Black Caribbean'], mixed: ['Mixed heritage', 'Mixed heritage'] };
 const PRESETS = ['SE3', 'SE22', 'BN7'];
 const BINS = [40, 55, 70, 85];
 // name, lat, lon, zoom level from which the label shows
 const TOWNS = [['London', 51.507, -0.128, 5], ['Birmingham', 52.48, -1.9, 5], ['Manchester', 53.48, -2.24, 5], ['Leeds', 53.8, -1.55, 5], ['Newcastle', 54.98, -1.61, 5], ['Bristol', 51.45, -2.59, 5], ['Norwich', 52.63, 1.3, 5], ['Plymouth', 50.37, -4.14, 5], ['Liverpool', 53.41, -2.98, 6.5], ['Sheffield', 53.38, -1.47, 6.5], ['Nottingham', 52.95, -1.15, 6.5], ['Southampton', 50.9, -1.4, 6.5], ['Brighton', 50.83, -0.14, 6.5], ['Cambridge', 52.2, 0.12, 6.5], ['Oxford', 51.75, -1.26, 6.5], ['Exeter', 50.72, -3.53, 6.5], ['York', 53.96, -1.08, 6.5], ['Leicester', 52.63, -1.13, 7], ['Canterbury', 51.28, 1.08, 7], ['Ipswich', 52.06, 1.15, 7], ['Reading', 51.45, -0.97, 7.5], ['Milton Keynes', 52.04, -0.76, 7.5], ['Portsmouth', 50.8, -1.09, 7.5], ['Colchester', 51.89, 0.9, 7.5], ['Hastings', 50.86, 0.57, 7.5], ['Lewes', 50.874, 0.009, 7.5], ['Tunbridge Wells', 51.13, 0.26, 7.5], ['Guildford', 51.24, -0.57, 7.5], ['Chelmsford', 51.73, 0.47, 7.5], ['St Albans', 51.75, -0.34, 7.5], ['Maidstone', 51.27, 0.52, 7.5], ['Southend', 51.54, 0.71, 7.5], ['Winchester', 51.06, -1.31, 7.5], ['Luton', 51.88, -0.42, 8], ['Sevenoaks', 51.27, 0.19, 8.5], ['Croydon', 51.37, -0.1, 9], ['Bromley', 51.4, 0.02, 9], ['Watford', 51.66, -0.4, 9], ['Dartford', 51.44, 0.22, 9], ['Richmond', 51.46, -0.3, 9], ['Greenwich', 51.48, -0.01, 10], ['Dulwich', 51.44, -0.085, 10], ['Hackney', 51.545, -0.055, 10], ['Ealing', 51.51, -0.3, 10]];
 const KEY = 'school-mapper-v1';
 
-const state = { w: {}, on: {}, ref: null, maxKm: 100, sort: 'score', dir: -1, sel: null, pinned: false, shown: 40 };
+const state = { w: {}, on: {}, ref: null, within: 'pt:60', mixBasis: 'mwbc', sort: 'score', dir: -1, sel: null, pinned: false, shown: 40 };
 COMPONENTS.forEach(c => state.w[c.k] = c.def);
 CHECKS.forEach(c => state.on[c.k] = c.def);
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (saved) { Object.assign(state.w, saved.w); Object.assign(state.on, saved.on); state.maxKm = saved.maxKm || 100; state.refCode = saved.refCode; }
+  if (saved) {
+    Object.assign(state.w, saved.w); Object.assign(state.on, saved.on); state.refCode = saved.refCode;
+    // settings saved before travel times and the faith split existed keep their weights but take the new defaults
+    if (saved.rev === 2) { if (/^(pt|km):\d+$/.test(saved.within)) state.within = saved.within; if (BASIS[saved.mixBasis]) state.mixBasis = saved.mixBasis; }
+  }
 } catch (e) { /* storage unavailable: defaults apply */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ w: state.w, on: state.on, maxKm: state.maxKm, refCode: state.ref && state.ref.label })); } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ rev: 2, w: state.w, on: state.on, within: state.within, mixBasis: state.mixBasis, refCode: state.ref && state.ref.label })); } catch (e) {} };
 
-let S = [], META = {}, OUTC = {}, PCT = {}, view = [];
+let S = [], P = [], ALL = [], META = {}, OUTC = {}, ALV = [], view = [], pview = [];
+// travel times exist for one starting point only
+const ptOK = () => !!(META.transit && state.ref && state.ref.label === META.transit.from);
+const lim = () => { const [m, v] = state.within.split(':'); return { pt: m === 'pt' && ptOK(), v: +v }; };
 let map, markerLayer, refLayer, ladLayer, markers = new Map();
 
 function km(a, b) {
@@ -318,27 +343,34 @@ function prepare() {
     s.a8m = a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
     s.y7entry = s.low != null && s.low <= 11;
     s.small = (s.n26 || 0) < 50;
+    s.mwbc = s.mix ? s.mix.mwbc : null;
+    s.fg = faithGroup(s.faith);
   });
+  P.forEach(s => { s.fg = faithGroup(s.faith); s.p = {}; s.score = null; s.rank = null; });
   const pool = S.filter(s => s.y7entry);
-  ['va', 'a8m', 'of_score', 'mixed', 'remain'].forEach(k => {
+  ['va', 'a8m', 'al_va', 'of_score', 'mixed', 'mwbc', 'remain'].forEach(k => {
     const sorted = pool.map(s => s[k]).filter(v => v != null).sort((x, y) => x - y);
     S.forEach(s => { (s.p = s.p || {})[k] = s[k] == null ? null : percentileOf(sorted, s[k]); });
+    if (k === 'al_va') ALV = sorted;
   });
+  S.forEach(s => { s.pm = { mixed: s.p.mixed, mwbc: s.p.mwbc }; });
+  P.forEach(s => { s.p.al_va = s.al_va == null ? null : percentileOf(ALV, s.al_va); });
+  applyBasis();
+}
+function applyBasis() {
+  S.forEach(s => { s.p.mixed = s.pm[state.mixBasis]; s.mixv = s[state.mixBasis]; });
 }
 
 function compute() {
-  const dmax = state.maxKm >= 9999 ? 250 : state.maxKm;
+  const L = lim(), pt = ptOK(), dmax = L.pt ? L.v : L.v >= 9999 ? 250 : L.v;
   const wsum = COMPONENTS.reduce((t, c) => t + state.w[c.k], 0);
-  view = S.filter(s => {
-    if (!s.y7entry || !state.on[s.sex]) return false;
-    if (!state.on.selective && s.adm === 'Selective') return false;
-    if (!state.on.faith && s.faith) return false;
-    if (!state.on.small && s.small) return false;
-    s.km = km(state.ref, s);
-    return s.km <= state.maxKm;
-  });
+  ALL.forEach(s => { s.km = km(state.ref, s); s.dsort = pt ? (s.pt ?? null) : s.km; });
+  const inRange = s => L.pt ? s.pt != null && s.pt <= L.v : s.km <= L.v;
+  const typeOK = s => state.on[s.sex] && (!s.fg || state.on[s.fg]);
+  view = S.filter(s => s.y7entry && typeOK(s) && (state.on.selective || s.adm !== 'Selective') && (state.on.small || !s.small) && inRange(s));
+  pview = state.on.priv ? P.filter(s => typeOK(s) && inRange(s)) : [];
   view.forEach(s => {
-    s.p.near = 100 * Math.max(0, 1 - s.km / dmax);
+    s.p.near = 100 * Math.max(0, 1 - (L.pt ? s.pt : s.km) / dmax);
     let t = 0, w = 0;
     COMPONENTS.forEach(c => { const p = s.p[c.k]; if (p != null && state.w[c.k]) { t += p * state.w[c.k]; w += state.w[c.k]; } });
     s.score = w ? t / w : null;
@@ -363,8 +395,16 @@ function ofsted(s) {
 }
 const ofHtml = s => { const o = ofsted(s); return o ? `<span class="of ${o.level}" title="${esc(o.kind)}, ${o.yr}"><i></i>${esc(o.word)} <small>${o.yr}</small></span>` : '<span class="of"><small>No inspection yet</small></span>'; };
 
+const dist = s => ptOK() && s.pt != null ? `${s.pt} min` : `${Math.round(s.km)} km`;
+const whereTxt = () => { const L = lim(); return L.pt ? `within ${L.v} minutes of ${esc(state.ref.label)} by public transport` : L.v >= 9999 ? 'in England' : `within ${L.v} km of ${esc(state.ref.label)}`; };
+
 function tags(s) {
   const t = [];
+  if (s.priv) {
+    t.push('Private'); if (s.sex !== 'Mixed') t.push(s.sex); if (s.faith) t.push(s.faith);
+    if (s.low != null && s.high != null) t.push(`Ages ${s.low} to ${s.high}`); if (s.boarders) t.push('Boarding');
+    return t.map(x => `<span class="tag">${esc(x)}</span>`).join('');
+  }
   if (s.sex !== 'Mixed') t.push(s.sex);
   if (s.adm === 'Selective') t.push('Grammar');
   if (s.faith) t.push(s.faith);
@@ -382,14 +422,13 @@ const seq = i => css('--seq' + (i + 1));
 
 function renderSummary() {
   const best = view[0];
-  const where = state.maxKm >= 9999 ? 'in England' : `within ${state.maxKm} km of ${esc(state.ref.label)}`;
-  $('#summary').innerHTML = `<div><b>${view.length.toLocaleString('en-GB')}</b> <span>schools ${where}</span></div>` +
+  $('#summary').innerHTML = `<div><b>${view.length.toLocaleString('en-GB')}</b> <span>state schools ${whereTxt()}${pview.length ? `, plus ${pview.length} private` : ''}</span></div>` +
     (best ? `<div><span>Top of your list:</span> <strong>${esc(best.name)}</strong><span>, ${esc(best.district || best.la)}</span></div>` : '');
 }
 
 function renderTable() {
   const k = state.sort, dir = state.dir;
-  const rows = view.slice().sort((a, b) => {
+  const rows = view.concat(pview).sort((a, b) => {
     if (k === 'name') return dir * a.name.localeCompare(b.name);
     const x = a[k], y = b[k];
     if (x == null) return 1; if (y == null) return -1;
@@ -398,21 +437,26 @@ function renderTable() {
   document.querySelectorAll('#rank th').forEach(th => {
     if (th.dataset.k === k) th.setAttribute('aria-sort', dir < 0 ? 'descending' : 'ascending'); else th.removeAttribute('aria-sort');
   });
+  const tm = $('#th-mixed'), td = $('#th-dist');
+  tm.textContent = BASIS[state.mixBasis][0]; tm.title = `${BASIS[state.mixBasis][1]} pupils as a share of the school, January 2026`;
+  td.textContent = ptOK() ? 'Travel' : 'Distance';
+  td.title = ptOK() ? `Fastest public transport journey to ${state.ref.label}, leaving at 16:30 on a weekday. Straight-line distance where no journey was checked.` : `Straight-line distance from the centre of ${state.ref.label}`;
   if (!rows.length) {
-    $('#rows').innerHTML = `<tr><td colspan="9" class="empty">No schools match. Widen the distance or switch more school types back on.</td></tr>`;
+    $('#rows').innerHTML = `<tr><td colspan="10" class="empty">No schools match. Widen the distance or switch more school types back on.</td></tr>`;
     $('#more').innerHTML = ''; return;
   }
   $('#rows').innerHTML = rows.slice(0, state.shown).map(s => `
     <tr data-urn="${s.urn}" tabindex="0" aria-selected="${state.sel === s.urn}">
-      <td class="l">${s.rank}</td>
+      <td class="l">${s.rank ?? '–'}</td>
       <td class="l school"><b>${esc(s.name)}</b><span>${esc([s.town, s.district !== s.town ? s.district : null].filter(Boolean).join(', '))}</span><div class="tags">${tags(s)}</div></td>
       <td><span class="score"><b>${s.score == null ? '–' : Math.round(s.score)}</b><span class="track"><i style="left:0;width:${s.score ?? 0}%;background:${seq(binOf(s.score))}"></i></span></span></td>
       <td>${sg(s.va)}</td>
       <td>${f1(s.a8m)}</td>
       <td>${pc(s.em5_26)}</td>
-      <td class="l">${ofHtml(s)}</td>
-      <td>${pc(s.mixed)}</td>
-      <td>${Math.round(s.km)} km</td>
+      <td>${sg(s.al_va)}</td>
+      <td class="l">${s.priv ? '–' : ofHtml(s)}</td>
+      <td>${pc(s.mixv)}</td>
+      <td>${dist(s)}</td>
     </tr>`).join('');
   $('#more').innerHTML = rows.length > state.shown ? `<button class="btn" type="button" id="morebtn">Show 40 more of ${rows.length.toLocaleString('en-GB')}</button>` : '';
 }
@@ -426,17 +470,55 @@ function divbar(label, v, max, note) {
   return `<span>${label}</span><span class="track div" title="${label}: ${sg(v)} grades per subject"><i class="${v >= 0 ? 'p' : 'n'}" style="left:${v >= 0 ? 50 : 50 - w}%;width:${w}%"></i></span><span class="v">${sg(v)}${note ? ` <small>${note}</small>` : ''}</span>`;
 }
 
+const whereLine = s => `${esc([s.town, s.pc, s.district].filter(Boolean).join(' · '))} · ${Math.round(km(state.ref, s))} km from ${esc(state.ref.label)}${ptOK() && s.pt != null ? ` · <b>${s.pt} min</b> by public transport` : ''}`;
+const med = a => a.length ? a[a.length >> 1] : null;
+function sixth(s) {
+  if (s.al_va == null) return '';
+  const y = s.al_vay || [], vmax = Math.max(.6, ...y.filter(v => v != null).map(Math.abs));
+  return `<div class="bars">${divbar('2024', y[0], vmax)}${divbar('2025', y[1], vmax)}</div>
+    <p>Grades per A level above or below students across England who had the same GCSE results. Two-year average <b>${sg(s.al_va)}</b>, the ${ord(Math.min(99, Math.max(1, Math.round(s.p.al_va))))} percentile among state schools.</p>
+    <p>${s.al_grade ? `Average A-level grade <b>${esc(s.al_grade)}</b>` : ''}${s.al_aab != null ? ` · ${pc(s.al_aab)} reached AAB with two facilitating subjects` : ''}${s.al_n ? ` · ${s.al_n} students in 2025` : ''}.</p>`;
+}
+function renderPrivate(s, el) {
+  const pm = med(P.map(x => x.al_va).filter(v => v != null).sort((a, b) => a - b));
+  el.innerHTML = `
+    <div>
+      <h2>${esc(s.name)}</h2>
+      <div class="where">${whereLine(s)}</div>
+    </div>
+    <div class="tags">${tags(s)}</div>
+    <div class="links">
+      ${s.web ? `<a href="${esc(/^https?:/.test(s.web) ? s.web : 'https://' + s.web)}">School website</a>` : ''}
+      <a href="https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/${s.urn}">DfE record</a>
+    </div>
+    <div class="sect">
+      <h3>Private school: not ranked</h3>
+      <p>Most private schools enter pupils for IGCSEs, which the government’s GCSE tables leave out, and none publish pupil background data. So there is no adjusted progress and no score. A-level value added is the one measure published on the same basis for both sectors.</p>
+    </div>
+    <div class="sect">
+      <h3>Sixth form</h3>
+      ${sixth(s) || '<p>No A-level value added published.</p>'}
+      <p>The median private school scores ${sg(pm)} and the median state school ${sg(med(ALV))}. This compares students with equal GCSE grades. It does not adjust for family income, and pupils who arrive with top grades have little room to beat expectations.</p>
+    </div>
+    <div class="sect">
+      <h3>Pupils</h3>
+      <p>${s.roll ? `${s.roll.toLocaleString('en-GB')} pupils on roll, all ages.` : ''} No ethnicity, disadvantage or Ofsted figures are published for private schools. Most are inspected by the Independent Schools Inspectorate, which no longer gives grades.</p>
+    </div>`;
+}
+
 function renderDetail() {
-  const s = S.find(x => x.urn === state.sel) || view[0];
+  const s = ALL.find(x => x.urn === state.sel) || view[0];
   const el = $('#detail');
   if (!s) { el.innerHTML = '<div class="empty">Choose a school from the table or the map.</div>'; return; }
+  if (s.priv) { renderPrivate(s, el); return; }
   const o = ofsted(s), nat = META.national || {};
   const pTxt = k => s.p[k] == null ? "<small>no data</small>" : `<small>${ord(Math.min(99, Math.max(1, Math.round(s.p[k]))))} percentile</small>`;
   const comp = [
     bar('Adjusted progress', s.p.va, `${sg(s.va)} ${pTxt('va')}`),
     bar('GCSE results', s.p.a8m, `${f1(s.a8m)} ${pTxt('a8m')}`),
+    bar('Sixth form', s.p.al_va, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
     bar('Ofsted', s.p.of_score, `${o ? esc(o.word) : '–'} ${pTxt('of_score')}`),
-    bar('Mixed heritage', s.p.mixed, `${pc(s.mixed)} ${pTxt('mixed')}`),
+    bar(BASIS[state.mixBasis][0], s.p.mixed, `${pc(s.mixv)} ${pTxt('mixed')}`),
     bar('Liberal-leaning area', s.p.remain, `${pc(s.remain)} Remain ${pTxt('remain')}`),
   ].join('');
   const vmax = Math.max(1, ...[s.cp8_23, s.cp8_24, s.ca8_25, s.ca8_26].filter(v => v != null).map(Math.abs));
@@ -450,7 +532,7 @@ function renderDetail() {
   el.innerHTML = `
     <div>
       <h2>${esc(s.name)}</h2>
-      <div class="where">${esc([s.town, s.pc, s.district].filter(Boolean).join(' · '))} · ${Math.round(km(state.ref, s))} km from ${esc(state.ref.label)}</div>
+      <div class="where">${whereLine(s)}</div>
     </div>
     <div class="tags">${tags(s)}<span class="tag">${esc(s.type || '')}</span>${s.trust ? `<span class="tag">${esc(s.trust)}</span>` : ''}</div>
     <div class="links">
@@ -485,10 +567,14 @@ function renderDetail() {
       <p>${s.tri != null ? `${pc(s.tri)} took triple science and ${pc(s.lang)} a language in 2026.` : ''} ${s.hpa_24 != null ? `${pc(s.hpa_24)} of the 2024 cohort arrived with high primary school results.` : ''}</p>
     </div>
     <div class="sect">
+      <h3>Sixth form</h3>
+      ${sixth(s) || `<p>${s.sixth ? 'No A-level value added published for this sixth form.' : 'No sixth form. Pupils move elsewhere at 16.'}</p>`}
+    </div>
+    <div class="sect">
       <h3>Pupils, January 2026</h3>
       ${e ? `<div class="stack" role="img" aria-label="Ethnic mix of pupils">${ETH.map(([k], i) => e[k] > 0 ? `<i style="flex:${e[k]} 0 0;background:var(--c${i + 1})" title="${ETH[i][1]}: ${pc(e[k])}"></i>` : '').join('')}</div>
       <div class="key">${ETH.map(([k, l], i) => `<span><i style="background:var(--c${i + 1})"></i>${l} <b>${pc(e[k])}</b></span>`).join('')}</div>
-      <p>Mixed heritage <b>${pc(s.mixed)}</b> (England median ${pc(nat.mixed_median)}): White and Black Caribbean ${pc(m.mwbc)}, White and Black African ${pc(m.mwba)}, White and Asian ${pc(m.mwa)}, other mixed ${pc(m.mo)}. Largest single group is ${pc(s.largest)} of pupils.</p>` : '<p>No ethnicity figures published for this school.</p>'}
+      <p>Mixed heritage <b>${pc(s.mixed)}</b> (England median ${pc(nat.mixed_median)}): White and Black Caribbean <b>${pc(m.mwbc)}</b>, White and Black African ${pc(m.mwba)}, White and Asian ${pc(m.mwa)}, other mixed ${pc(m.mo)}. Largest single group is ${pc(s.largest)} of pupils.</p>` : '<p>No ethnicity figures published for this school.</p>'}
       <p>${s.roll ? `${s.roll.toLocaleString('en-GB')} pupils on roll` : ''}${s.fsm != null ? ` · ${pc(s.fsm)} eligible for free school meals` : ''}${s.eal != null ? ` · ${pc(s.eal)} with a first language other than English` : ''}${s.sen != null ? ` · ${pc(s.sen)} of the GCSE cohort with special educational needs` : ''}.</p>
       <p>${esc(s.district || s.la)}: ${s.area_mixed != null ? `${pc(s.area_mixed)} of residents of mixed heritage at the 2021 Census` : ''}${s.remain != null ? `; ${pc(s.remain)} voted Remain in 2016` : ''}.</p>
     </div>
@@ -500,7 +586,8 @@ function renderDetail() {
     </div>
     <div class="sect">
       <h3>Getting a place</h3>
-      <p>${s.y7 ? `<b>${s.y7}</b> pupils in Year 7 this year.` : ''} ${s.adm === 'Selective' ? 'Entry is by 11-plus test.' : s.sel_area ? 'Non-selective, but nearby grammar schools take many high attainers.' : ''} ${s.faith ? `${esc(s.faith)} school: check whether places are tied to religious practice.` : ''} No national dataset records how close you must live to get in. Before buying, look up the last distance offered in the council’s admissions booklet for ${esc(s.la)}.</p>
+      <p>${s.y7 ? `<b>${s.y7}</b> pupils in Year 7 this year.` : ''} ${s.adm === 'Selective' ? 'Entry is by 11-plus test.' : s.sel_area ? 'Non-selective, but nearby grammar schools take many high attainers.' : ''} ${s.fg === 'cofe' ? `${esc(s.faith)} school: many keep some places for churchgoing families and offer the rest to anyone. Check the split in its admissions policy.` : s.faith ? `${esc(s.faith)} school: check whether places are tied to religious practice.` : ''}</p>
+      <p>No national dataset records how close you must live to get in. The nearest thing to a catchment is the <b>last distance offered</b>: how far away the furthest child admitted on distance lived. It moves every year. Before buying, look it up in the admissions booklet for ${esc(s.la)}.</p>
     </div>`;
 }
 
@@ -508,7 +595,8 @@ function renderMap() {
   markerLayer.clearLayers(); refLayer.clearLayers(); markers.clear();
   ladLayer.setStyle({ fillColor: css('--land'), fillOpacity: 1, color: css('--land-line'), weight: .7 });
   const surface = css('--surface'), accent = css('--accent');
-  if (state.maxKm < 9999) L.circle([state.ref.lat, state.ref.lon], { radius: state.maxKm * 1000, color: accent, weight: 1.2, dashArray: '5 5', fill: false, interactive: false }).addTo(refLayer);
+  const lm = lim(), ink = css('--ink');
+  if (!lm.pt && lm.v < 9999) L.circle([state.ref.lat, state.ref.lon], { radius: lm.v * 1000, color: accent, weight: 1.2, dashArray: '5 5', fill: false, interactive: false }).addTo(refLayer);
   view.slice().reverse().forEach(s => {
     const sel = s.urn === state.sel;
     const mk = L.circleMarker([s.lat, s.lon], {
@@ -518,19 +606,30 @@ function renderMap() {
     mk.on('click', () => { state.pinned = false; select(s.urn, false); });
     mk.addTo(markerLayer); markers.set(s.urn, mk);
   });
+  pview.forEach(s => {
+    const sel = s.urn === state.sel;
+    const mk = L.circleMarker([s.lat, s.lon], { radius: sel ? 9 : 5, fillColor: surface, fillOpacity: 1, color: sel ? accent : ink, weight: sel ? 3 : 1.8 })
+      .bindTooltip(`${esc(s.name)}<br>Private · A-level value added ${sg(s.al_va)}`, { direction: 'top', offset: [0, -4] });
+    mk.on('click', () => { state.pinned = false; select(s.urn, false); });
+    mk.addTo(markerLayer); markers.set(s.urn, mk);
+  });
   const sel = markers.get(state.sel); if (sel) sel.bringToFront();
-  const out = !sel && S.find(x => x.urn === state.sel);
+  const out = !sel && ALL.find(x => x.urn === state.sel);
   if (out) L.circleMarker([out.lat, out.lon], { radius: 9, fillColor: css('--muted'), fillOpacity: 1, color: accent, weight: 3 })
     .bindTooltip(`${esc(out.name)}<br>Outside your current filters`, { direction: 'top', offset: [0, -4] }).addTo(markerLayer);
   L.circleMarker([state.ref.lat, state.ref.lon], { radius: 6, color: accent, weight: 3, fillColor: surface, fillOpacity: 1 })
     .bindTooltip(`Measuring from ${esc(state.ref.label)}`, { direction: 'top' }).addTo(refLayer);
   const labels = ['Under 40', '40 to 54', '55 to 69', '70 to 84', '85 and over'];
-  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + `<span><i class="ring"></i>${esc(state.ref.label)}</span>`;
+  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + (pview.length ? '<span><i class="ring priv"></i>Private, not ranked</span>' : '') + `<span><i class="ring"></i>${esc(state.ref.label)}</span>`;
 }
 
 function fit() {
-  if (state.maxKm < 9999) {
-    const d = state.maxKm / 111, c = state.ref;
+  const lm = lim(), c = state.ref;
+  if (lm.pt) {
+    const pts = view.concat(pview).map(s => [s.lat, s.lon]); pts.push([c.lat - .05, c.lon - .08], [c.lat + .05, c.lon + .08]);
+    map.fitBounds(pts, { padding: [24, 24] });
+  } else if (lm.v < 9999) {
+    const d = lm.v / 111;
     map.fitBounds([[c.lat - d, c.lon - d * 1.6], [c.lat + d, c.lon + d * 1.6]], { padding: [8, 8] });
   } else map.fitBounds(ladLayer.getBounds(), { padding: [8, 8] });
 }
@@ -538,13 +637,13 @@ function fit() {
 function select(urn, pan) {
   state.sel = urn;
   renderTable(); renderDetail(); renderMap();
-  const s = S.find(x => x.urn === urn);
+  const s = ALL.find(x => x.urn === urn);
   if (pan && s && !map.getBounds().pad(-0.05).contains([s.lat, s.lon])) map.panTo([s.lat, s.lon]);
 }
 
 function update(refit) {
   compute();
-  if (!view.some(s => s.urn === state.sel) && !(state.pinned && state.sel)) state.sel = view[0] ? view[0].urn : null;
+  if (!view.some(s => s.urn === state.sel) && !pview.some(s => s.urn === state.sel) && !(state.pinned && state.sel)) state.sel = view[0] ? view[0].urn : null;
   renderSummary(); renderTable(); renderDetail(); renderMap();
   if (refit) fit();
   save();
@@ -560,18 +659,28 @@ function setRef(text) {
   state.ref = { label: code, lat: hit[0], lon: hit[1] };
   $('#refinput').value = code;
   document.querySelectorAll('#presets .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.code === code));
+  syncWithin();
   return true;
+}
+function syncWithin() {
+  const ok = ptOK(), t = META.transit, el = $('#within');
+  if (!ok && state.within.startsWith('pt:')) state.within = 'km:100';
+  const kms = KMS.map(k => `<option value="km:${k}">${k} km</option>`).join('') + '<option value="km:9999">Anywhere in England</option>';
+  el.innerHTML = ok ? `<optgroup label="By public transport">${MINS.map(m => `<option value="pt:${m}">${m} minutes</option>`).join('')}</optgroup><optgroup label="In a straight line">${kms}</optgroup>` : kms;
+  el.value = state.within;
+  if (!el.value) { state.within = 'km:100'; el.value = state.within; }
+  $('#withinnote').textContent = !t ? '' : ok ? `Travel times are from the school to ${t.from}, leaving at 16:30 on a weekday.` : `Travel times are only worked out for ${t.from}.`;
 }
 
 function buildFinder() {
   const input = $('#find'), list = $('#findlist');
   let hits = [], active = -1;
-  S.forEach(s => { s.hay = [s.name, s.town, s.district, s.la, s.pc, (s.pc || '').replace(/\s/g, '')].filter(Boolean).join(' ').toLowerCase().replace(/[’']/g, ''); });
+  ALL.forEach(s => { s.hay = [s.name, s.town, s.district, s.la, s.pc, (s.pc || '').replace(/\s/g, '')].filter(Boolean).join(' ').toLowerCase().replace(/[’']/g, ''); });
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
   const paint = () => {
     list.innerHTML = hits.length ? hits.map((s, i) => `<div role="option" id="find-${i}" data-i="${i}" aria-selected="${i === active}">
       <div><b>${esc(s.name)}</b><span>${esc([s.town, s.district !== s.town ? s.district : null].filter(Boolean).join(', '))}</span></div>
-      <span class="r">${view.includes(s) ? `Score ${s.score == null ? '–' : Math.round(s.score)} · rank ${s.rank}` : s.y7entry ? 'Outside your filters' : 'No Year 7 entry'}</span></div>`).join('')
+      <span class="r">${view.includes(s) ? `Score ${s.score == null ? '–' : Math.round(s.score)} · rank ${s.rank}` : s.priv ? (pview.includes(s) ? 'Private' : 'Private · not shown') : s.y7entry ? 'Outside your filters' : 'No Year 7 entry'}</span></div>`).join('')
       : '<div class="none">No school matches. Try part of the name, a town or a postcode.</div>';
     list.hidden = false; input.setAttribute('aria-expanded', 'true');
     if (active >= 0) { input.setAttribute('aria-activedescendant', 'find-' + active); const el = $('#find-' + active); if (el) el.scrollIntoView({ block: 'nearest' }); }
@@ -586,7 +695,7 @@ function buildFinder() {
     const words = input.value.toLowerCase().replace(/[’']/g, '').split(/\s+/).filter(Boolean);
     if (!words.length || input.value.trim().length < 2) { close(); return; }
     const first = words[0];
-    hits = S.filter(s => words.every(w => s.hay.includes(w)))
+    hits = ALL.filter(s => words.every(w => s.hay.includes(w)))
       .sort((a, b) => (b.name.toLowerCase().startsWith(first) - a.name.toLowerCase().startsWith(first)) || (view.includes(b) - view.includes(a)) || a.name.localeCompare(b.name))
       .slice(0, 12);
     active = hits.length ? 0 : -1; paint();
@@ -616,12 +725,13 @@ function buildControls() {
   $('#presets').innerHTML = PRESETS.map(p => `<button class="chip" type="button" data-code="${p}" aria-pressed="false">${p}</button>`).join('');
   $('#presets').addEventListener('click', e => { const c = e.target.dataset.code; if (c && setRef(c)) update(true); });
   $('#refform').addEventListener('submit', e => { e.preventDefault(); if (setRef($('#refinput').value)) update(true); });
-  $('#maxkm').value = String(state.maxKm);
-  $('#maxkm').addEventListener('change', e => { state.maxKm = +e.target.value; state.shown = 40; update(true); });
+  $('#within').addEventListener('change', e => { state.within = e.target.value; state.shown = 40; update(true); });
+  $('#mixbasis').value = state.mixBasis;
+  $('#mixbasis').addEventListener('change', e => { state.mixBasis = e.target.value; applyBasis(); update(false); });
   $('#rank thead').addEventListener('click', e => {
     const th = e.target.closest('th'); if (!th) return;
     const k = th.dataset.k;
-    if (state.sort === k) state.dir = -state.dir; else { state.sort = k; state.dir = (k === 'name' || k === 'rank' || k === 'km') ? 1 : -1; }
+    if (state.sort === k) state.dir = -state.dir; else { state.sort = k; state.dir = (k === 'name' || k === 'rank' || k === 'dsort') ? 1 : -1; }
     renderTable();
   });
   $('#rows').addEventListener('click', e => { const tr = e.target.closest('tr[data-urn]'); if (tr) { state.pinned = false; select(tr.dataset.urn, true); } });
@@ -646,13 +756,18 @@ function renderMethod() {
     <div><h3>Other measures</h3>
       <ul>
         <li><b>Ofsted</b>: single-word grades ended in 2024 and report cards began in November 2025. Old grades, sub-grades and report cards are mapped to one rough scale. Check the inspection year.</li>
-        <li><b>Mixed heritage</b>: pupils recorded in the four mixed categories in the January 2026 school census.</li>
+        <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Schools without a sixth form are scored on the other measures.</li>
+        <li><b>Mixed heritage</b>: pupils recorded as White and Black Caribbean, or in all four mixed categories, in the January 2026 school census.</li>
         <li><b>Liberal-leaning area</b>: the district’s 2016 Remain share. A blunt proxy for social attitudes, nothing more.</li>
         <li><b>Distance</b>: straight line from the centre of the postcode district.</li>
+        ${META.transit ? `<li><b>Travel time</b>: the fastest public transport journey from the school to ${esc(META.transit.from)}, leaving at 16:30 on a weekday, from TfL’s journey planner. Checked for schools within 45 km.</li>` : ''}
       </ul></div>
+    <div><h3>Private schools</h3>
+      <p>Private schools are not ranked. Most enter pupils for IGCSEs, which the GCSE tables exclude, and no pupil background data is published for them, so adjusted progress cannot be worked out.</p>
+      <p>A-level value added is published for both sectors and controls for GCSE grades. It is the only like-for-like comparison there is. It covers the sixth form alone and does not adjust for family income.</p></div>
     <div><h3>Sources</h3>
       <ul>${Object.values(src).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <p>Built ${esc(META.built || '')}. ${S.length.toLocaleString('en-GB')} mainstream state secondaries with 2026 results.</p></div>`;
+      <p>Built ${esc(META.built || '')}. ${S.length.toLocaleString('en-GB')} mainstream state secondaries with 2026 results and ${P.length} private schools with A-level results.</p></div>`;
 }
 
 function initMap(lads) {
@@ -664,6 +779,8 @@ function initMap(lads) {
   if (tiles) ladLayer.setStyle = function () { L.GeoJSON.prototype.setStyle.call(this, { fillOpacity: 0, color: css('--land-line'), weight: .7 }); return this; };
   refLayer = L.layerGroup().addTo(map);
   markerLayer = L.layerGroup().addTo(map);
+  // the map shares a row with the detail panel, whose height changes from school to school
+  new ResizeObserver(() => map.invalidateSize({ animate: false })).observe($('#map'));
   if (!tiles) {
     const labels = L.layerGroup().addTo(map);
     const draw = () => {
@@ -675,9 +792,9 @@ function initMap(lads) {
   }
 }
 
-Promise.all(['data/schools.json', 'data/meta.json', 'data/outcodes.json', 'data/lads.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); })))
-  .then(([schools, meta, outc, lads]) => {
-    S = schools; META = meta; OUTC = outc;
+Promise.all(['data/schools.json', 'data/meta.json', 'data/outcodes.json', 'data/lads.json', 'data/private.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); })))
+  .then(([schools, meta, outc, lads, priv]) => {
+    S = schools; P = priv; ALL = S.concat(P); META = meta; OUTC = outc;
     prepare(); buildControls(); buildFinder(); initMap(lads);
     if (!setRef(state.refCode || 'SE3')) setRef('SE3');
     renderMethod(); update(true);
