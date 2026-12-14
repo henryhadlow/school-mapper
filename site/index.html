@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>School mapper</title>
-<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, Ofsted, the share of mixed-heritage pupils and distance from a postcode district, then compare schools in a sortable table, a map and a detail panel. Built from DfE, Ofsted, FFT Education Datalab and Census data. A school finder, league table and shortlist tool.">
+<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, Ofsted, the share of mixed-heritage pupils and distance from a postcode district, then search for any school by name, and compare schools in a sortable table, a map and a detail panel. Built from DfE, Ofsted, FFT Education Datalab and Census data. A school finder, league table and shortlist tool.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -89,6 +89,18 @@ select { padding: 6px 8px; border: 1px solid var(--line); background: var(--pape
 main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .summary { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; }
 .summary b { font-family: var(--display); font-size: 26px; font-weight: 600; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
+.finder { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 1 380px; min-width: 240px; }
+.finder label { font: 600 13px/1 var(--display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); white-space: nowrap; }
+.finder input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--ink); background: var(--surface); border-radius: 2px; }
+#findlist { position: absolute; z-index: 1200; top: calc(100% + 4px); left: 0; right: 0; background: var(--surface); border: 1px solid var(--ink); max-height: 340px; overflow: auto; box-shadow: 0 6px 18px rgb(0 0 0 / .18); }
+#findlist [role="option"] { padding: 7px 10px; cursor: pointer; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+#findlist [role="option"]:last-child { border-bottom: 0; }
+#findlist [role="option"][aria-selected="true"], #findlist [role="option"]:hover { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+#findlist b { font-weight: 600; display: block; }
+#findlist span { color: var(--muted); font-size: 12.5px; }
+#findlist .r { white-space: nowrap; text-align: right; }
+#findlist .none { padding: 9px 10px; color: var(--muted); }
 .summary span { color: var(--muted); }
 .top { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
 .mapbox { position: relative; background: var(--surface); border: 1px solid var(--line); min-height: 560px; display: flex; flex-direction: column; }
@@ -204,7 +216,14 @@ table { border-collapse: collapse; width: 100%; }
     </aside>
 
     <main>
-      <div class="summary" id="summary" aria-live="polite"><span>Loading school data…</span></div>
+      <div class="bar">
+        <div class="summary" id="summary" aria-live="polite"><span>Loading school data…</span></div>
+        <div class="finder">
+          <label for="find">Find a school</label>
+          <input id="find" type="search" role="combobox" aria-expanded="false" aria-controls="findlist" aria-autocomplete="list" placeholder="Name, town or postcode" autocomplete="off" spellcheck="false">
+          <div id="findlist" role="listbox" hidden></div>
+        </div>
+      </div>
       <div class="top">
         <div class="mapbox">
           <div id="map" role="application" aria-label="Map of matching schools"></div>
@@ -269,7 +288,7 @@ const BINS = [40, 55, 70, 85];
 const TOWNS = [['London', 51.507, -0.128, 5], ['Birmingham', 52.48, -1.9, 5], ['Manchester', 53.48, -2.24, 5], ['Leeds', 53.8, -1.55, 5], ['Newcastle', 54.98, -1.61, 5], ['Bristol', 51.45, -2.59, 5], ['Norwich', 52.63, 1.3, 5], ['Plymouth', 50.37, -4.14, 5], ['Liverpool', 53.41, -2.98, 6.5], ['Sheffield', 53.38, -1.47, 6.5], ['Nottingham', 52.95, -1.15, 6.5], ['Southampton', 50.9, -1.4, 6.5], ['Brighton', 50.83, -0.14, 6.5], ['Cambridge', 52.2, 0.12, 6.5], ['Oxford', 51.75, -1.26, 6.5], ['Exeter', 50.72, -3.53, 6.5], ['York', 53.96, -1.08, 6.5], ['Leicester', 52.63, -1.13, 7], ['Canterbury', 51.28, 1.08, 7], ['Ipswich', 52.06, 1.15, 7], ['Reading', 51.45, -0.97, 7.5], ['Milton Keynes', 52.04, -0.76, 7.5], ['Portsmouth', 50.8, -1.09, 7.5], ['Colchester', 51.89, 0.9, 7.5], ['Hastings', 50.86, 0.57, 7.5], ['Lewes', 50.874, 0.009, 7.5], ['Tunbridge Wells', 51.13, 0.26, 7.5], ['Guildford', 51.24, -0.57, 7.5], ['Chelmsford', 51.73, 0.47, 7.5], ['St Albans', 51.75, -0.34, 7.5], ['Maidstone', 51.27, 0.52, 7.5], ['Southend', 51.54, 0.71, 7.5], ['Winchester', 51.06, -1.31, 7.5], ['Luton', 51.88, -0.42, 8], ['Sevenoaks', 51.27, 0.19, 8.5], ['Croydon', 51.37, -0.1, 9], ['Bromley', 51.4, 0.02, 9], ['Watford', 51.66, -0.4, 9], ['Dartford', 51.44, 0.22, 9], ['Richmond', 51.46, -0.3, 9], ['Greenwich', 51.48, -0.01, 10], ['Dulwich', 51.44, -0.085, 10], ['Hackney', 51.545, -0.055, 10], ['Ealing', 51.51, -0.3, 10]];
 const KEY = 'school-mapper-v1';
 
-const state = { w: {}, on: {}, ref: null, maxKm: 100, sort: 'score', dir: -1, sel: null, shown: 40 };
+const state = { w: {}, on: {}, ref: null, maxKm: 100, sort: 'score', dir: -1, sel: null, pinned: false, shown: 40 };
 COMPONENTS.forEach(c => state.w[c.k] = c.def);
 CHECKS.forEach(c => state.on[c.k] = c.def);
 try {
@@ -431,7 +450,7 @@ function renderDetail() {
   el.innerHTML = `
     <div>
       <h2>${esc(s.name)}</h2>
-      <div class="where">${esc([s.town, s.pc, s.district].filter(Boolean).join(' · '))} · ${Math.round(s.km ?? km(state.ref, s))} km from ${esc(state.ref.label)}</div>
+      <div class="where">${esc([s.town, s.pc, s.district].filter(Boolean).join(' · '))} · ${Math.round(km(state.ref, s))} km from ${esc(state.ref.label)}</div>
     </div>
     <div class="tags">${tags(s)}<span class="tag">${esc(s.type || '')}</span>${s.trust ? `<span class="tag">${esc(s.trust)}</span>` : ''}</div>
     <div class="links">
@@ -496,10 +515,13 @@ function renderMap() {
       radius: sel ? 9 : s.rank <= 10 ? 6.5 : 4.5, fillColor: seq(binOf(s.score)), fillOpacity: 1,
       color: sel ? accent : surface, weight: sel ? 3 : 1,
     }).bindTooltip(`${esc(s.name)}<br>Score ${s.score == null ? '–' : Math.round(s.score)} · rank ${s.rank}`, { direction: 'top', offset: [0, -4] });
-    mk.on('click', () => select(s.urn, false));
+    mk.on('click', () => { state.pinned = false; select(s.urn, false); });
     mk.addTo(markerLayer); markers.set(s.urn, mk);
   });
   const sel = markers.get(state.sel); if (sel) sel.bringToFront();
+  const out = !sel && S.find(x => x.urn === state.sel);
+  if (out) L.circleMarker([out.lat, out.lon], { radius: 9, fillColor: css('--muted'), fillOpacity: 1, color: accent, weight: 3 })
+    .bindTooltip(`${esc(out.name)}<br>Outside your current filters`, { direction: 'top', offset: [0, -4] }).addTo(markerLayer);
   L.circleMarker([state.ref.lat, state.ref.lon], { radius: 6, color: accent, weight: 3, fillColor: surface, fillOpacity: 1 })
     .bindTooltip(`Measuring from ${esc(state.ref.label)}`, { direction: 'top' }).addTo(refLayer);
   const labels = ['Under 40', '40 to 54', '55 to 69', '70 to 84', '85 and over'];
@@ -522,7 +544,7 @@ function select(urn, pan) {
 
 function update(refit) {
   compute();
-  if (!view.some(s => s.urn === state.sel)) state.sel = view[0] ? view[0].urn : null;
+  if (!view.some(s => s.urn === state.sel) && !(state.pinned && state.sel)) state.sel = view[0] ? view[0].urn : null;
   renderSummary(); renderTable(); renderDetail(); renderMap();
   if (refit) fit();
   save();
@@ -539,6 +561,45 @@ function setRef(text) {
   $('#refinput').value = code;
   document.querySelectorAll('#presets .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.code === code));
   return true;
+}
+
+function buildFinder() {
+  const input = $('#find'), list = $('#findlist');
+  let hits = [], active = -1;
+  S.forEach(s => { s.hay = [s.name, s.town, s.district, s.la, s.pc, (s.pc || '').replace(/\s/g, '')].filter(Boolean).join(' ').toLowerCase().replace(/[’']/g, ''); });
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
+  const paint = () => {
+    list.innerHTML = hits.length ? hits.map((s, i) => `<div role="option" id="find-${i}" data-i="${i}" aria-selected="${i === active}">
+      <div><b>${esc(s.name)}</b><span>${esc([s.town, s.district !== s.town ? s.district : null].filter(Boolean).join(', '))}</span></div>
+      <span class="r">${view.includes(s) ? `Score ${s.score == null ? '–' : Math.round(s.score)} · rank ${s.rank}` : s.y7entry ? 'Outside your filters' : 'No Year 7 entry'}</span></div>`).join('')
+      : '<div class="none">No school matches. Try part of the name, a town or a postcode.</div>';
+    list.hidden = false; input.setAttribute('aria-expanded', 'true');
+    if (active >= 0) { input.setAttribute('aria-activedescendant', 'find-' + active); const el = $('#find-' + active); if (el) el.scrollIntoView({ block: 'nearest' }); }
+    else input.removeAttribute('aria-activedescendant');
+  };
+  const pick = s => {
+    state.pinned = true; input.value = s.name; close();
+    select(s.urn, false);
+    map.setView([s.lat, s.lon], Math.max(map.getZoom(), 11));
+  };
+  input.addEventListener('input', () => {
+    const words = input.value.toLowerCase().replace(/[’']/g, '').split(/\s+/).filter(Boolean);
+    if (!words.length || input.value.trim().length < 2) { close(); return; }
+    const first = words[0];
+    hits = S.filter(s => words.every(w => s.hay.includes(w)))
+      .sort((a, b) => (b.name.toLowerCase().startsWith(first) - a.name.toLowerCase().startsWith(first)) || (view.includes(b) - view.includes(a)) || a.name.localeCompare(b.name))
+      .slice(0, 12);
+    active = hits.length ? 0 : -1; paint();
+  });
+  input.addEventListener('keydown', e => {
+    if (list.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (hits.length) { active = (active + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; paint(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); if (hits[active]) pick(hits[active]); }
+    else if (e.key === 'Escape') close();
+  });
+  list.addEventListener('mousedown', e => { const o = e.target.closest('[role="option"]'); if (o) { e.preventDefault(); pick(hits[+o.dataset.i]); } });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+  input.addEventListener('focus', () => { if (hits.length && input.value.trim().length >= 2) paint(); });
 }
 
 function buildControls() {
@@ -563,7 +624,7 @@ function buildControls() {
     if (state.sort === k) state.dir = -state.dir; else { state.sort = k; state.dir = (k === 'name' || k === 'rank' || k === 'km') ? 1 : -1; }
     renderTable();
   });
-  $('#rows').addEventListener('click', e => { const tr = e.target.closest('tr[data-urn]'); if (tr) select(tr.dataset.urn, true); });
+  $('#rows').addEventListener('click', e => { const tr = e.target.closest('tr[data-urn]'); if (tr) { state.pinned = false; select(tr.dataset.urn, true); } });
   $('#rows').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr[data-urn]'); if (tr) { e.preventDefault(); select(tr.dataset.urn, true); } } });
   $('#more').addEventListener('click', e => { if (e.target.id === 'morebtn') { state.shown += 40; renderTable(); } });
 }
@@ -617,7 +678,7 @@ function initMap(lads) {
 Promise.all(['data/schools.json', 'data/meta.json', 'data/outcodes.json', 'data/lads.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); })))
   .then(([schools, meta, outc, lads]) => {
     S = schools; META = meta; OUTC = outc;
-    prepare(); buildControls(); initMap(lads);
+    prepare(); buildControls(); buildFinder(); initMap(lads);
     if (!setRef(state.refCode || 'SE3')) setRef('SE3');
     renderMethod(); update(true);
     const retheme = () => { renderTable(); renderMap(); };
