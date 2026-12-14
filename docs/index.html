@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>School mapper</title>
-<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the ethnic mix of pupils, the local 2016 Remain vote and distance from a postcode district, then search for any school by name and compare schools in a sortable table, a map and a detail panel. Private schools can be overlaid using A-level value added, the one measure published for both sectors. A guide explains what adjusted progress and A-level value added mean and what counts as a good score. Settings can be shared as a link. Built from DfE, Ofsted, FFT Education Datalab and Census data. Each school also shows first-choice applications per place and an estimated catchment radius.">
+<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the ethnic mix of pupils and distance from a postcode, then search for any school by name and compare schools in a sortable table, a map and a detail panel. Private schools can be overlaid using A-level value added, the one measure published for both sectors. A guide explains what adjusted progress and A-level value added mean and what counts as a good score. Settings can be shared as a link. Built from DfE, Ofsted, FFT Education Datalab and Census data. Each school also shows first-choice applications per place and an estimated catchment radius.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -330,7 +330,8 @@ const COMPONENTS = [
   { k: 'al_va', label: 'Sixth form', hint: 'A-level results against students with the same GCSEs. No sixth form counts as average', def: 0 },
   { k: 'of_score', label: 'Ofsted', hint: 'Latest graded inspection', def: 1 },
   { k: 'mixed', label: 'Ethnic mix', hint: 'Pupils at the school, measured as set below', def: 0 },
-  { k: 'remain', label: 'Remain vote, 2016', hint: 'District share voting Remain in the EU referendum', def: 0 },
+  // about the area, not the school: only offered when the address asks for it (remain=1 to 10)
+  { k: 'remain', label: 'Remain vote, 2016', hint: 'District share voting Remain in the EU referendum', def: 0, urlOnly: true },
   { k: 'near', label: 'Close to your postcode', hint: 'Nearer scores higher. Needs a postcode', def: 2 },
 ];
 const CHECKS = [
@@ -400,9 +401,13 @@ try {
   const saved = readParams() ? null : JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) {
     Object.assign(state.w, saved.w); Object.assign(state.on, saved.on); state.refCode = saved.refCode;
+    COMPONENTS.forEach(c => { if (c.urlOnly) state.w[c.k] = c.def; });
     if (saved.rev === 2) { if (/^(pt|km):\d+$/.test(saved.within)) state.within = saved.within; if (BASIS[saved.mixBasis]) state.mixBasis = saved.mixBasis; }
   }
 } catch (e) { /* storage unavailable: defaults apply */ }
+// a measure that only the address can switch on gets a slider, and a bar in the school panel, once it is on
+const offered = {};
+COMPONENTS.forEach(c => { offered[c.k] = !c.urlOnly || state.w[c.k] > 0; });
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify({ rev: 2, w: state.w, on: state.on, within: state.within, mixBasis: state.mixBasis, refCode: state.ref && state.ref.label })); } catch (e) {}
   if (OPEN) try { const q = linkQuery(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '')); } catch (e) {}
@@ -679,7 +684,7 @@ function renderDetail() {
     bar('Sixth form', s.p.al_va, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
     bar('Ofsted', s.p.of_score, `${o ? esc(o.word) : '–'} ${pTxt('of_score')}`),
     bar(BASIS[state.mixBasis][0], s.p.mixed, `${mixTxt(s.mixv)} ${pTxt('mixed')}`),
-    bar('Remain vote, 2016', s.p.remain, `${pc(s.remain)} ${pTxt('remain')}`),
+    offered.remain ? bar('Remain vote, 2016', s.p.remain, `${pc(s.remain)} ${pTxt('remain')}`) : '',
   ].join('');
   const vmax = Math.max(1, ...[s.cp8_23, s.cp8_24, s.ca8_25, s.ca8_26].filter(v => v != null).map(Math.abs));
   const years = ['24', '25', '26'];
@@ -952,14 +957,14 @@ function buildFinder() {
 }
 
 function buildControls() {
-  $('#weights').innerHTML = COMPONENTS.map(c => `
+  $('#weights').innerHTML = COMPONENTS.filter(c => offered[c.k]).map(c => `
     <div class="wrow"><label for="w-${c.k}">${c.label}<small>${c.hint}</small></label>
     <input type="range" id="w-${c.k}" data-k="${c.k}" min="0" max="10" step="1" value="${state.w[c.k]}"><output for="w-${c.k}">${state.w[c.k]}</output></div>`).join('');
   $('#weights').addEventListener('input', e => {
     const k = e.target.dataset.k; if (!k) return;
     state.w[k] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; update(false);
   });
-  $('#resetw').addEventListener('click', () => { COMPONENTS.forEach(c => { state.w[c.k] = c.def; const i = $('#w-' + c.k); i.value = c.def; i.nextElementSibling.textContent = c.def; }); update(false); });
+  $('#resetw').addEventListener('click', () => { COMPONENTS.forEach(c => { state.w[c.k] = c.def; const i = $('#w-' + c.k); if (i) { i.value = c.def; i.nextElementSibling.textContent = c.def; } }); update(false); });
   $('#checks').innerHTML = CHECKS.map(c => `<label for="c-${c.k}"><input type="checkbox" id="c-${c.k}" data-k="${c.k}" ${state.on[c.k] ? 'checked' : ''}><span>${c.label}</span></label>`).join('');
   $('#checks').addEventListener('change', e => { state.on[e.target.dataset.k] = e.target.checked; state.shown = 40; update(false); });
   const applyRef = async text => {
@@ -1060,7 +1065,7 @@ function renderMethod() {
         <li><b>Ofsted</b>: single-word grades ended in 2024 and report cards began in November 2025. Old grades, sub-grades and report cards are mapped to one rough scale. Check the inspection year.</li>
         <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Its weight starts at zero, because it describes a different stage from the GCSE years. If you weight it, a school with no sixth form, or no published figure, counts as average.</li>
         <li><b>Ethnic mix</b>: from the January 2026 school census. Diversity is the chance, out of 100, that two pupils picked at random are from different broad ethnic groups. You can instead weight the share of pupils from one group.</li>
-        <li><b>Remain vote</b>: the district’s share voting Remain in the 2016 EU referendum, for anyone who wants a rough guide to local attitudes. Its weight starts at zero.</li>
+        <li><b>Remain vote</b>: the district’s share voting Remain in the 2016 EU referendum, for anyone who wants a rough guide to local attitudes. It is about the area, not the school, so it is left out unless the address asks for it: add <code>remain=1</code> (up to 10) to the link and a slider for it appears.</li>
         ${META.catchment ? `<li><b>Catchment</b>: no national dataset records how close you must live to get a place. For ${META.catchment.published} schools the page shows the last distance offered that their council published (${META.catchment.areas.join(', ')}). For the rest it shows a rough estimate: the radius that would fill the school if every nearby child took a place, widened the fewer first-choice applications the school gets per place, and fitted to ${META.catchment.n} of the published distances. Tested on schools left out of the fit, it is typically ${META.catchment.typical_error_pct}% out and at worst ${META.catchment.worst} times out. No estimate is given for grammar, faith or all-through schools, or where every applicant was offered a place.</li>` : ''}
         <li><b>Distance</b>: straight line from the postcode you enter${OPEN ? ', found through postcodes.io,' : ''} or from the centre of its district if you give only the first half.</li>
         ${OPEN ? '<li><b>Travel time</b>: the fastest public transport journey from the school to your postcode, leaving at 16:30 next Tuesday. Your browser asks TfL’s journey planner directly, for the schools near enough to matter. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</li>' : ''}

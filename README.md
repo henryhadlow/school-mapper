@@ -26,7 +26,8 @@ left out takes its default.
 |---|---|---|
 | `from` | Postcode to measure from: a full postcode, or just the district | `from=M202RN`, `from=M20` |
 | `within` | Radius in km (10, 20, 35, 60, 100, 160), `all`, or a public transport limit (30, 45, 60 or 75 minutes) | `within=20`, `within=60min` |
-| `va`, `gcse`, `sixth`, `ofsted`, `mix`, `remain`, `near` | Weights, 0 to 10 | `va=5&mix=3` |
+| `va`, `gcse`, `sixth`, `ofsted`, `mix`, `near` | Weights, 0 to 10 | `va=5&mix=3` |
+| `remain` | Weight, 1 to 10, on the district's 2016 Remain vote. It describes the area, not the school, so it has no slider unless the address includes it | `remain=1` |
 | `mixby` | What the ethnic mix weight measures: `diversity` (default), `mixed`, or one group such as `mwbc`, `ind`, `bc` | `mixby=mixed` |
 | `types` | School types to include, comma separated: `mixed`, `boys`, `girls`, `grammar`, `christian`, `catholic`, `otherfaith`, `small`, `private` | `types=mixed,boys,grammar` |
 | `school` | URN of the school to open | `school=137181` |
@@ -44,7 +45,7 @@ centre of its schools' postcodes. Public transport times are not stored. On requ
 | Sixth form (`al_va`) | DfE 16 to 18 performance, 2023/24 and 2024/25 | A-level value added: grades per A level above or below students nationally with the same GCSE results. Student-weighted two-year mean. Weight starts at zero; when weighted, a school with no sixth-form figure counts as average. |
 | Ofsted | Ofsted management information | Old overall grades, post-2024 sub-grades and 2025 report cards mapped to one rough 0 to 1 scale. |
 | Ethnic mix | DfE school census, January 2026 | Whole-school shares. Measured as diversity (the chance two pupils picked at random are from different broad groups) or as the share of pupils from one group. Weight starts at zero. |
-| Area context | Census 2021 (TS021); 2016 EU referendum | District share of mixed-heritage residents; district Remain share. Weight starts at zero. |
+| Area context | Census 2021 (TS021); 2016 EU referendum | District share of mixed-heritage residents; district Remain share. The Remain share is only weighted when the address includes `remain=`. |
 | Distance | GIAS coordinates | Straight line from a postcode district centroid. |
 | Travel time | TfL journey planner, queried from the browser | Fastest public transport journey from the school to the centre of the chosen district, leaving 16:30 on a weekday. |
 
