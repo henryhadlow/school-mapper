@@ -190,11 +190,6 @@
   "ca8_25": 0.25,
   "ca8_26": 0.25
  },
- "transit": {
-  "from": "SE3",
-  "when": "weekday 16:30 departure",
-  "n": 855
- },
  "n_private": 421,
  "sources": {
   "ks4": "DfE Key stage 4 performance, 2025/26 provisional (published 15 Oct 2026); 2024/25 and 2023/24 final",
@@ -202,7 +197,6 @@
   "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
   "gias": "DfE Get Information about Schools, 13 December 2026",
   "ks5": "DfE 16 to 19 performance, school-level A-level results and value added, 2023/24 and 2024/25",
-  "transit": "Transport for London Journey Planner (public transport journey times)",
   "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
   "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results"
  }

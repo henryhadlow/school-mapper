@@ -3,7 +3,7 @@
 Joins DfE KS4 results (2023/24-2025/26), the January 2026 school census, Ofsted
 outcomes, GIAS (the schools register), FFT Education Datalab's contextualised
 Progress 8 (2023) and area context; fits the school-level contextual models;
-writes site/data/*.json and site/data/schools.csv.
+writes docs/data/*.json and docs/data/schools.csv.
 
 Run:  python3 pipeline/build.py     (after pipeline/fetch.py)
 """
@@ -16,7 +16,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
-OUT = ROOT / "site" / "data"
+OUT = ROOT / "docs" / "data"
 OUT.mkdir(parents=True, exist_ok=True)
 
 YEARS = ["202324", "202425", "202526"]
@@ -426,13 +426,6 @@ def alevel(u):
     return o
 
 
-# public transport minutes to the reference point (pipeline/fetch_transit.py), if fetched
-transit = {}
-tfile = ROOT / "data" / "derived" / "transit.csv"
-if tfile.exists():
-    tt = pd.read_csv(tfile, dtype=str)
-    transit = {u: int(float(m)) for u, m in zip(tt.urn, tt.minutes) if isinstance(m, str) and m.strip()}
-
 # ---------------------------------------------------------------- area data
 ts = pd.read_csv(RAW / "area" / "ts021.csv")
 ts = ts.pivot(index="GEOGRAPHY_CODE", columns="C2021_ETH_20_NAME", values="OBS_VALUE")
@@ -565,8 +558,6 @@ for u in keep:
     if u in of.index:
         s.update(ofsted_row(of.loc[u], base.loc[u] if u in base.index else None))
     s.update(alevel(u))
-    if u in transit:
-        s["pt"] = transit[u]
     if lad in area.index:
         s["area_mixed"] = r1(area.area_mixed[lad])
         s["area_white"] = r1(area.area_white[lad])
@@ -600,8 +591,6 @@ for (u, g_), la_, lo_ in zip(pg.iterrows(), plat, plon):
         "web": clean(g_.get("SchoolWebsite")), "roll": r1(num(pd.Series([g_.get("NumberOfPupils")]))[0], 0),
     }
     s.update(a)
-    if u in transit:
-        s["pt"] = transit[u]
     private.append({k: v for k, v in s.items() if v is not None and not (isinstance(v, float) and math.isnan(v))})
 with open(OUT / "private.json", "w") as f:
     f.write("[\n" + ",\n".join(json.dumps(x, separators=(",", ":"), allow_nan=False) for x in private) + "\n]\n")
@@ -632,7 +621,6 @@ meta = {
     "models": models,
     "validation": validation,
     "weights": W,
-    "transit": {"from": "SE3", "when": "weekday 16:30 departure", "n": len(transit)} if transit else None,
     "n_private": len(private),
     "sources": {
         "ks4": "DfE Key stage 4 performance, 2025/26 provisional (published 15 Oct 2026); 2024/25 and 2023/24 final",
@@ -640,7 +628,6 @@ meta = {
         "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
         "gias": "DfE Get Information about Schools, 13 December 2026",
         "ks5": "DfE 16 to 19 performance, school-level A-level results and value added, 2023/24 and 2024/25",
-        "transit": "Transport for London Journey Planner (public transport journey times)",
         "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
         "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results",
     },
@@ -658,7 +645,7 @@ for f in lads["features"]:
     f.pop("id", None)
 json.dump(lads, open(OUT / "lads.json", "w"), separators=(",", ":"))
 
-print("private schools with A levels", len(private), "| state schools with A-level VA", int(df.al_va.notna().sum()), "| transit times", len(transit))
+print("private schools with A levels", len(private), "| state schools with A-level VA", int(df.al_va.notna().sum()))
 print("schools", len(schools), "| with value-added", int(df.va.notna().sum()), "| eligible for Y7 entry", len(elig))
 print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "coef"} for k, v in models.items()}, indent=1))
 print(json.dumps(validation, indent=1))

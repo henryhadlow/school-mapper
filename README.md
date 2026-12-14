@@ -3,21 +3,37 @@
 A data-driven shortlist of state secondary schools in England: a ranked table, a map and a
 per-school detail view, with weights you can change.
 
-- `site/` is the tool: a static page (`index.html`) plus the built data in `site/data/`.
-  Serve it with any static server (`python3 -m http.server -d site`) or GitHub Pages.
+- `docs/` is the tool: a static page (`index.html`) plus the built data in `docs/data/`.
+  It is laid out for GitHub Pages (Settings > Pages > Deploy from a branch > `/docs`), and any
+  static server works (`python3 -m http.server -d docs`).
 - `pipeline/fetch.py` downloads the raw open data into `data/raw/` (not committed).
-- `pipeline/fetch_transit.py` looks up public transport times from each nearby school to one
-  reference point (TfL journey planner) and caches them in `data/derived/transit.csv`.
-- `pipeline/build.py` joins it, fits the adjustment models and writes `site/data/`.
-- `site/data/schools.csv` is the same data as a flat file for spreadsheets.
+- `pipeline/build.py` joins it, fits the adjustment models and writes `docs/data/`.
+- `docs/data/schools.csv` is the same data as a flat file for spreadsheets.
 
 ```bash
 pip install pandas numpy openpyxl
 python3 pipeline/fetch.py
 python3 pipeline/build.py
-python3 pipeline/fetch_transit.py   # optional; then run build.py again
-python3 -m http.server -d site 8000
+python3 -m http.server -d docs 8000
 ```
+
+## Settings in the address
+
+The page keeps its settings in the query string, so a view can be bookmarked or shared. Anything
+left out takes its default.
+
+| Parameter | Meaning | Example |
+|---|---|---|
+| `from` | Postcode district to measure from | `from=M20` |
+| `within` | Radius in km (10, 20, 35, 60, 100, 160), `all`, or a public transport limit (30, 45, 60 or 75 minutes) | `within=20`, `within=60min` |
+| `va`, `gcse`, `sixth`, `ofsted`, `mix`, `remain`, `near` | Weights, 0 to 10 | `va=5&mix=3` |
+| `mixby` | What the ethnic mix weight measures: `diversity` (default), `mixed`, or one group such as `mwbc`, `ind`, `bc` | `mixby=mixed` |
+| `types` | School types to include, comma separated: `mixed`, `boys`, `girls`, `grammar`, `christian`, `catholic`, `otherfaith`, `small`, `private` | `types=mixed,boys,grammar` |
+| `school` | URN of the school to open | `school=137181` |
+
+Public transport times are not stored. On request the browser asks the TfL journey planner
+(London and the home counties) for the journey from each nearby school to the centre of the chosen
+district, leaving at 16:30 on a weekday, and keeps the answers in local storage.
 
 ## What is measured
 
@@ -27,16 +43,16 @@ python3 -m http.server -d site 8000
 | GCSE results | DfE KS4 performance | Attainment 8, three-year average; grade 5+ in English and maths. |
 | Sixth form (`al_va`) | DfE 16 to 18 performance, 2023/24 and 2024/25 | A-level value added: grades per A level above or below students nationally with the same GCSE results. Student-weighted two-year mean. |
 | Ofsted | Ofsted management information | Old overall grades, post-2024 sub-grades and 2025 report cards mapped to one rough 0 to 1 scale. |
-| Mixed-heritage pupils, ethnic mix | DfE school census, January 2026 | Whole-school shares. The page can count White and Black Caribbean pupils alone or all four mixed groups. |
-| Area context | Census 2021 (TS021); 2016 EU referendum | District share of mixed-heritage residents; Remain share as a blunt proxy for social attitudes. |
+| Ethnic mix | DfE school census, January 2026 | Whole-school shares. Measured as diversity (the chance two pupils picked at random are from different broad groups) or as the share of pupils from one group. Weight starts at zero. |
+| Area context | Census 2021 (TS021); 2016 EU referendum | District share of mixed-heritage residents; district Remain share. Weight starts at zero. |
 | Distance | GIAS coordinates | Straight line from a postcode district centroid. |
-| Travel time (`pt`) | TfL journey planner | Fastest public transport journey from the school to the reference point, leaving 16:30 on a weekday. Schools within 45 km only. The reference is a district-level point, not an address. |
+| Travel time | TfL journey planner, queried from the browser | Fastest public transport journey from the school to the centre of the chosen district, leaving 16:30 on a weekday. |
 
 The score is a weighted average of national percentile ranks (among schools with Year 7 entry).
 
 ## Private schools
 
-`site/data/private.json` lists independent schools with A-level results. They are shown as an
+`docs/data/private.json` lists independent schools with A-level results. They are shown as an
 optional, unranked overlay. Their GCSE-stage figures are unusable (IGCSEs are not counted in the
 performance tables) and no pupil background data is published for them, so adjusted progress cannot
 be computed. A-level value added is published on the same basis for both sectors, so it is the one
@@ -66,7 +82,7 @@ residual is the adjusted score.
 The composite weights 2023 (Datalab) 0.20, 2024 0.30, 2025 0.25, 2026 0.25 over the years
 available, and needs at least two.
 
-Checks (printed by `build.py`, stored in `site/data/meta.json`):
+Checks (printed by `build.py`, stored in `docs/data/meta.json`):
 
 - 2024 adjusted score vs Datalab's independent 2023 score: r = 0.77. For comparison, raw Progress 8
   2023 vs 2024 is r = 0.90, and Datalab's own adjustment correlates 0.79 with raw Progress 8.

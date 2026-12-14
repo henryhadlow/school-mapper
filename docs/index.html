@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>School mapper</title>
-<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the share of mixed-heritage pupils and distance or public transport time from a postcode district, then search for any school by name, and compare schools in a sortable table, a map and a detail panel. A guide explains what adjusted progress and A-level value added mean and what counts as a good score. Private schools can be overlaid using A-level value added, the one measure published for both sectors. Built from DfE, Ofsted, FFT Education Datalab, TfL and Census data. A school finder, league table and shortlist tool.">
+<meta name="claude:search" content="A ranking and map of state secondary schools in England for families choosing where to live. You set how much weight to give exam progress adjusted for pupil background, raw GCSE results, A-level value added, Ofsted, the ethnic mix of pupils, the local 2016 Remain vote and distance from a postcode district, then search for any school by name and compare schools in a sortable table, a map and a detail panel. Private schools can be overlaid using A-level value added, the one measure published for both sectors. A guide explains what adjusted progress and A-level value added mean and what counts as a good score. Settings can be shared as a link. Built from DfE, Ofsted, FFT Education Datalab and Census data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -60,6 +60,7 @@ h2 { font-size: 22px; line-height: 1.1; }
 h3 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
 p { margin: 0; }
 a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 2px; }
+[hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wrap { max-width: 1500px; margin: 0 auto; padding: 20px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
@@ -102,8 +103,8 @@ main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 #findlist .r { white-space: nowrap; text-align: right; }
 #findlist .none { padding: 9px 10px; color: var(--muted); }
 .summary span { color: var(--muted); }
-.top { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
-.mapbox { position: relative; background: var(--surface); border: 1px solid var(--line); min-height: 560px; display: flex; flex-direction: column; }
+.top { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.mapbox { position: sticky; top: 12px; background: var(--surface); border: 1px solid var(--line); height: clamp(480px, calc(100vh - 140px), 800px); display: flex; flex-direction: column; }
 #map { flex: 1; min-height: 420px; background: var(--sea); font-family: var(--body); }
 .leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); font-size: 10.5px; }
 .leaflet-container a { color: var(--muted); }
@@ -190,7 +191,7 @@ table { border-collapse: collapse; width: 100%; }
 .method ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .method b { color: var(--ink); font-weight: 600; }
 .empty { padding: 28px; color: var(--muted); text-align: center; }
-@media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } .mapbox { min-height: 460px; } }
+@media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } .mapbox { position: relative; top: 0; height: 460px; } }
 @media (max-width: 820px) {
   .sheet { grid-template-columns: minmax(0, 1fr); }
   .controls { position: static; max-height: none; }
@@ -214,31 +215,35 @@ table { border-collapse: collapse; width: 100%; }
         <p>Each school gets a 0 to 100 score from its national percentile on each measure, weighted as below.</p>
         <div id="weights"></div>
         <div class="field">
-          <label for="mixbasis">Count as mixed heritage</label>
-          <select id="mixbasis">
-            <option value="mwbc">White and Black Caribbean pupils</option>
-            <option value="mixed">All mixed-heritage pupils</option>
-          </select>
+          <label for="mixbasis">Ethnic mix measured as</label>
+          <select id="mixbasis"></select>
         </div>
         <button class="btn" id="resetw" type="button">Reset weights</button>
       </div>
       <div class="group">
         <h3>Where</h3>
         <form class="refrow" id="refform">
-          <input id="refinput" type="text" aria-label="Postcode district to measure distance from" placeholder="SE3" autocomplete="off" maxlength="8">
+          <input id="refinput" type="text" aria-label="Postcode district to measure distance from" placeholder="e.g. M20" autocomplete="off" maxlength="8">
           <button class="btn" type="submit">Set</button>
         </form>
         <div class="msg" id="refmsg" role="status"></div>
-        <div class="chips" id="presets"></div>
         <div class="field">
           <label for="within">Within</label>
           <select id="within"></select>
           <div class="hint" id="withinnote"></div>
         </div>
+        <button class="btn" id="ptbtn" type="button" hidden>Look up public transport times</button>
+        <div class="hint" id="ptnote" role="status"></div>
       </div>
       <div class="group">
         <h3>Which schools</h3>
         <div class="checks" id="checks"></div>
+      </div>
+      <div class="group" id="sharegroup" hidden>
+        <h3>Share</h3>
+        <p>The address of this page updates as you change settings. Bookmark it, or copy it, to come back to the same view.</p>
+        <button class="btn" id="copylink" type="button">Copy link</button>
+        <div class="hint" id="copymsg" role="status"></div>
       </div>
     </aside>
 
@@ -301,49 +306,90 @@ const COMPONENTS = [
   { k: 'a8m', label: 'GCSE results', hint: 'Attainment 8, three-year average', def: 3 },
   { k: 'al_va', label: 'Sixth form', hint: 'A-level results against students with the same GCSEs', def: 1 },
   { k: 'of_score', label: 'Ofsted', hint: 'Latest graded inspection', def: 1 },
-  { k: 'mixed', label: 'Mixed-heritage pupils', hint: 'Share of pupils at the school, counted as set below', def: 3 },
-  { k: 'remain', label: 'Liberal-leaning area', hint: 'Proxy: 2016 Remain vote share', def: 1 },
-  { k: 'near', label: 'Close to the chosen point', hint: 'Nearer scores higher', def: 2 },
+  { k: 'mixed', label: 'Ethnic mix', hint: 'Pupils at the school, measured as set below', def: 0 },
+  { k: 'remain', label: 'Remain vote, 2016', hint: 'District share voting Remain in the EU referendum', def: 0 },
+  { k: 'near', label: 'Close to your postcode', hint: 'Nearer scores higher. Needs a postcode district below', def: 2 },
 ];
 const CHECKS = [
   { k: 'Mixed', label: 'Mixed schools', def: true },
   { k: 'Boys', label: 'Boys’ schools', def: true },
-  { k: 'Girls', label: 'Girls’ schools', def: false },
+  { k: 'Girls', label: 'Girls’ schools', def: true },
   { k: 'selective', label: 'Grammar schools (entry by 11-plus)', def: true },
   { k: 'cofe', label: 'Church of England and other Christian schools', def: true },
-  { k: 'catholic', label: 'Roman Catholic schools', def: false },
-  { k: 'otherfaith', label: 'Jewish, Muslim, Sikh and Hindu schools', def: false },
+  { k: 'catholic', label: 'Roman Catholic schools', def: true },
+  { k: 'otherfaith', label: 'Jewish, Muslim, Sikh and Hindu schools', def: true },
   { k: 'small', label: 'Small cohorts (under 50 pupils taking GCSEs)', def: false },
   { k: 'priv', label: 'Private schools (not ranked: sixth-form figures only)', def: false },
 ];
 const faithGroup = f => !f ? null : /Jewish|Muslim|Islam|Sikh|Hindu/.test(f) ? 'otherfaith' : /Catholic/.test(f) && !/Church of England|Anglican/.test(f) ? 'catholic' : 'cofe';
 const KMS = [10, 20, 35, 60, 100, 160], MINS = [30, 45, 60, 75];
-const BASIS = { mwbc: ['W & B Caribbean', 'White and Black Caribbean'], mixed: ['Mixed heritage', 'Mixed heritage'] };
-const PRESETS = ['SE3', 'SE22', 'BN7'];
+// ways to measure a school's ethnic mix: key -> [column heading, full name]
+const BASIS = {
+  diversity: ['Diversity', 'Diversity of pupils'],
+  mixed: ['Mixed heritage', 'All mixed heritage'], mwbc: ['W & B Caribbean', 'White and Black Caribbean'], mwba: ['W & B African', 'White and Black African'], mwa: ['White & Asian', 'White and Asian'], mo: ['Other mixed', 'Other mixed heritage'],
+  asian: ['Asian', 'All Asian'], ind: ['Indian', 'Indian'], pak: ['Pakistani', 'Pakistani'], ban: ['Bangladeshi', 'Bangladeshi'], chi: ['Chinese', 'Chinese'], ao: ['Other Asian', 'Other Asian'],
+  black: ['Black', 'All Black'], bc: ['Black Caribbean', 'Black Caribbean'], ba: ['Black African', 'Black African'], bo: ['Other Black', 'Other Black'],
+  white_other: ['Other White', 'White, other than British'],
+};
+const BASIS_GROUPS = [['Overall', ['diversity']], ['Share of pupils: mixed heritage', ['mixed', 'mwbc', 'mwba', 'mwa', 'mo']], ['Share of pupils: Asian', ['asian', 'ind', 'pak', 'ban', 'chi', 'ao']], ['Share of pupils: Black', ['black', 'bc', 'ba', 'bo']], ['Share of pupils: White', ['white_other']]];
+const ethVal = (s, k) => k === 'diversity' ? s.diversity : k === 'mixed' ? s.mixed : (s.mix && k in s.mix) ? s.mix[k] : (s.ethd && k in s.ethd) ? s.ethd[k] : s.eth ? s.eth[k] : null;
+// names used in the page address
+const PKEYS = { va: 'va', a8m: 'gcse', al_va: 'sixth', of_score: 'ofsted', mixed: 'mix', remain: 'remain', near: 'near' };
+const TKEYS = { Mixed: 'mixed', Boys: 'boys', Girls: 'girls', selective: 'grammar', cofe: 'christian', catholic: 'catholic', otherfaith: 'otherfaith', small: 'small', priv: 'private' };
+// only a page served from its own site may call other services or change its address
+const OPEN = /github\.io$|^localhost$|^127\./.test(location.hostname);
 const BINS = [40, 55, 70, 85];
 // name, lat, lon, zoom level from which the label shows
 const TOWNS = [['London', 51.507, -0.128, 5], ['Birmingham', 52.48, -1.9, 5], ['Manchester', 53.48, -2.24, 5], ['Leeds', 53.8, -1.55, 5], ['Newcastle', 54.98, -1.61, 5], ['Bristol', 51.45, -2.59, 5], ['Norwich', 52.63, 1.3, 5], ['Plymouth', 50.37, -4.14, 5], ['Liverpool', 53.41, -2.98, 6.5], ['Sheffield', 53.38, -1.47, 6.5], ['Nottingham', 52.95, -1.15, 6.5], ['Southampton', 50.9, -1.4, 6.5], ['Brighton', 50.83, -0.14, 6.5], ['Cambridge', 52.2, 0.12, 6.5], ['Oxford', 51.75, -1.26, 6.5], ['Exeter', 50.72, -3.53, 6.5], ['York', 53.96, -1.08, 6.5], ['Leicester', 52.63, -1.13, 7], ['Canterbury', 51.28, 1.08, 7], ['Ipswich', 52.06, 1.15, 7], ['Reading', 51.45, -0.97, 7.5], ['Milton Keynes', 52.04, -0.76, 7.5], ['Portsmouth', 50.8, -1.09, 7.5], ['Colchester', 51.89, 0.9, 7.5], ['Hastings', 50.86, 0.57, 7.5], ['Lewes', 50.874, 0.009, 7.5], ['Tunbridge Wells', 51.13, 0.26, 7.5], ['Guildford', 51.24, -0.57, 7.5], ['Chelmsford', 51.73, 0.47, 7.5], ['St Albans', 51.75, -0.34, 7.5], ['Maidstone', 51.27, 0.52, 7.5], ['Southend', 51.54, 0.71, 7.5], ['Winchester', 51.06, -1.31, 7.5], ['Luton', 51.88, -0.42, 8], ['Sevenoaks', 51.27, 0.19, 8.5], ['Croydon', 51.37, -0.1, 9], ['Bromley', 51.4, 0.02, 9], ['Watford', 51.66, -0.4, 9], ['Dartford', 51.44, 0.22, 9], ['Richmond', 51.46, -0.3, 9], ['Greenwich', 51.48, -0.01, 10], ['Dulwich', 51.44, -0.085, 10], ['Hackney', 51.545, -0.055, 10], ['Ealing', 51.51, -0.3, 10]];
-const KEY = 'school-mapper-v1';
+const KEY = 'school-mapper-v1', PTKEY = 'school-mapper-pt';
 
-const state = { w: {}, on: {}, ref: null, within: 'pt:60', mixBasis: 'mwbc', sort: 'score', dir: -1, sel: null, pinned: false, shown: 40 };
+const state = { w: {}, on: {}, ref: null, within: 'km:9999', mixBasis: 'diversity', sort: 'score', dir: -1, sel: null, pinned: false, shown: 40 };
 COMPONENTS.forEach(c => state.w[c.k] = c.def);
 CHECKS.forEach(c => state.on[c.k] = c.def);
+let PT = {};  // public transport minutes looked up so far: postcode district -> school URN -> minutes (null: no route)
+// Settings in the page address win over saved ones, so a shared link always opens the same view.
+function readParams() {
+  let q; try { q = new URLSearchParams(location.search); } catch (e) { return false; }
+  if (!['from', 'within', 'mixby', 'types', 'school'].concat(Object.values(PKEYS)).some(k => q.has(k))) return false;
+  COMPONENTS.forEach(c => { const v = q.get(PKEYS[c.k]); if (v != null && /^\d{1,2}$/.test(v)) state.w[c.k] = Math.min(10, +v); });
+  if (q.has('types')) { const t = q.get('types').toLowerCase().split(/[,\s]+/); CHECKS.forEach(c => state.on[c.k] = t.includes(TKEYS[c.k])); }
+  if (q.has('from')) state.refCode = q.get('from');
+  const wi = q.get('within') || '';
+  if (/^\d+$/.test(wi)) state.within = 'km:' + wi; else if (/^\d+min$/.test(wi)) state.within = 'pt:' + parseInt(wi, 10); else if (wi === 'all') state.within = 'km:9999';
+  if (BASIS[q.get('mixby')]) state.mixBasis = q.get('mixby');
+  if (q.get('school')) { state.sel = q.get('school'); state.pinned = true; }
+  return true;
+}
+function linkQuery() {
+  const q = [];
+  if (state.ref) q.push(['from', state.ref.label]);
+  const [m, v] = (state.wantPt ? 'pt:' + state.wantPt : state.within).split(':');
+  if (state.ref && !(m === 'km' && v === '9999')) q.push(['within', m === 'pt' ? v + 'min' : v]);
+  COMPONENTS.forEach(c => { if (state.w[c.k] !== c.def) q.push([PKEYS[c.k], state.w[c.k]]); });
+  if (state.mixBasis !== 'diversity') q.push(['mixby', state.mixBasis]);
+  if (CHECKS.some(c => state.on[c.k] !== c.def)) q.push(['types', CHECKS.filter(c => state.on[c.k]).map(c => TKEYS[c.k]).join(',')]);
+  return q.map(([k, x]) => k + '=' + encodeURIComponent(x).replace(/%2C/g, ',')).join('&');
+}
 try {
-  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  PT = JSON.parse(localStorage.getItem(PTKEY) || '{}') || {};
+  const saved = readParams() ? null : JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) {
     Object.assign(state.w, saved.w); Object.assign(state.on, saved.on); state.refCode = saved.refCode;
-    // settings saved before travel times and the faith split existed keep their weights but take the new defaults
     if (saved.rev === 2) { if (/^(pt|km):\d+$/.test(saved.within)) state.within = saved.within; if (BASIS[saved.mixBasis]) state.mixBasis = saved.mixBasis; }
   }
 } catch (e) { /* storage unavailable: defaults apply */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ rev: 2, w: state.w, on: state.on, within: state.within, mixBasis: state.mixBasis, refCode: state.ref && state.ref.label })); } catch (e) {} };
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify({ rev: 2, w: state.w, on: state.on, within: state.within, mixBasis: state.mixBasis, refCode: state.ref && state.ref.label })); } catch (e) {}
+  if (OPEN) try { const q = linkQuery(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '')); } catch (e) {}
+};
 
-let S = [], P = [], ALL = [], META = {}, OUTC = {}, ALV = [], PALV = [], VAS = [], view = [], pview = [];
+let S = [], P = [], ALL = [], META = {}, OUTC = {}, ALV = [], PALV = [], VAS = [], view = [], pview = [], typed = [];
 const quant = (sorted, q) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : null;
 const bandOf = p => p == null ? null : p >= 90 ? 'top 10%' : p >= 75 ? 'top quarter' : p > 25 ? 'middle half' : p > 10 ? 'bottom quarter' : 'bottom 10%';
 const GLINK = '<a href="#guide" class="glink">What counts as good?</a>';
-// travel times exist for one starting point only
-const ptOK = () => !!(META.transit && state.ref && state.ref.label === META.transit.from);
+// travel times are looked up per starting district, on request
+const times = () => (state.ref && PT[state.ref.label]) || null;
+const ptOK = () => { const t = times(); if (t) for (const k in t) if (t[k] != null) return true; return false; };
 const lim = () => { const [m, v] = state.within.split(':'); return { pt: m === 'pt' && ptOK(), v: +v }; };
 let map, markerLayer, refLayer, ladLayer, markers = new Map();
 
@@ -370,31 +416,38 @@ function prepare() {
   });
   P.forEach(s => { s.fg = faithGroup(s.faith); s.p = {}; s.score = null; s.rank = null; });
   const pool = S.filter(s => s.y7entry);
-  ['va', 'a8m', 'al_va', 'of_score', 'mixed', 'mwbc', 'remain'].forEach(k => {
+  ['va', 'a8m', 'al_va', 'of_score', 'remain'].forEach(k => {
     const sorted = pool.map(s => s[k]).filter(v => v != null).sort((x, y) => x - y);
     S.forEach(s => { (s.p = s.p || {})[k] = s[k] == null ? null : percentileOf(sorted, s[k]); });
     if (k === 'al_va') ALV = sorted;
     if (k === 'va') VAS = sorted;
   });
   PALV = P.map(s => s.al_va).filter(v => v != null).sort((x, y) => x - y);
-  S.forEach(s => { s.pm = { mixed: s.p.mixed, mwbc: s.p.mwbc }; });
   P.forEach(s => { s.p.al_va = s.al_va == null ? null : percentileOf(ALV, s.al_va); s.pp = s.al_va == null ? null : percentileOf(PALV, s.al_va); });
   applyBasis();
 }
+const basisSorted = {};
 function applyBasis() {
-  S.forEach(s => { s.p.mixed = s.pm[state.mixBasis]; s.mixv = s[state.mixBasis]; });
+  const k = state.mixBasis;
+  const sorted = basisSorted[k] = basisSorted[k] || S.filter(s => s.y7entry).map(s => ethVal(s, k)).filter(v => v != null).sort((x, y) => x - y);
+  S.forEach(s => { s.mixv = ethVal(s, k) ?? null; s.p.mixed = s.mixv == null ? null : percentileOf(sorted, s.mixv); });
 }
+const mixTxt = v => v == null ? '–' : state.mixBasis === 'diversity' ? String(Math.round(v)) : pc(v);
 
 function compute() {
   const L = lim(), pt = ptOK(), dmax = L.pt ? L.v : L.v >= 9999 ? 250 : L.v;
   const wsum = COMPONENTS.reduce((t, c) => t + state.w[c.k], 0);
-  ALL.forEach(s => { s.km = km(state.ref, s); s.dsort = pt ? (s.pt ?? null) : s.km; });
-  const inRange = s => L.pt ? s.pt != null && s.pt <= L.v : s.km <= L.v;
+  const T = times();
+  ALL.forEach(s => { s.km = state.ref ? km(state.ref, s) : null; s.pt = T ? (T[s.urn] ?? null) : null; s.dsort = pt ? s.pt : s.km; });
+  const inRange = s => L.pt ? s.pt != null && s.pt <= L.v : L.v >= 9999 || (s.km != null && s.km <= L.v);
   const typeOK = s => state.on[s.sex] && (!s.fg || state.on[s.fg]);
-  view = S.filter(s => s.y7entry && typeOK(s) && (state.on.selective || s.adm !== 'Selective') && (state.on.small || !s.small) && inRange(s));
-  pview = state.on.priv ? P.filter(s => typeOK(s) && inRange(s)) : [];
+  const st = S.filter(s => s.y7entry && typeOK(s) && (state.on.selective || s.adm !== 'Selective') && (state.on.small || !s.small));
+  const pr = state.on.priv ? P.filter(typeOK) : [];
+  typed = st.concat(pr);  // every school of the chosen types, wherever it is
+  view = st.filter(inRange);
+  pview = pr.filter(inRange);
   view.forEach(s => {
-    s.p.near = 100 * Math.max(0, 1 - (L.pt ? s.pt : s.km) / dmax);
+    s.p.near = state.ref ? 100 * Math.max(0, 1 - (L.pt ? s.pt : s.km) / dmax) : null;
     let t = 0, w = 0;
     COMPONENTS.forEach(c => { const p = s.p[c.k]; if (p != null && state.w[c.k]) { t += p * state.w[c.k]; w += state.w[c.k]; } });
     s.score = w ? t / w : null;
@@ -419,8 +472,8 @@ function ofsted(s) {
 }
 const ofHtml = s => { const o = ofsted(s); return o ? `<span class="of ${o.level}" title="${esc(o.kind)}, ${o.yr}"><i></i>${esc(o.word)} <small>${o.yr}</small></span>` : '<span class="of"><small>No inspection yet</small></span>'; };
 
-const dist = s => ptOK() && s.pt != null ? `${s.pt} min` : `${Math.round(s.km)} km`;
-const whereTxt = () => { const L = lim(); return L.pt ? `within ${L.v} minutes of ${esc(state.ref.label)} by public transport` : L.v >= 9999 ? 'in England' : `within ${L.v} km of ${esc(state.ref.label)}`; };
+const dist = s => s.pt != null ? `${s.pt} min` : s.km == null ? '–' : `${Math.round(s.km)} km`;
+const whereTxt = () => { const L = lim(); return !state.ref ? 'in England' : L.pt ? `within ${L.v} minutes of ${esc(state.ref.label)} by public transport` : L.v >= 9999 ? 'in England' : `within ${L.v} km of ${esc(state.ref.label)}`; };
 
 function tags(s) {
   const t = [];
@@ -462,9 +515,10 @@ function renderTable() {
     if (th.dataset.k === k) th.setAttribute('aria-sort', dir < 0 ? 'descending' : 'ascending'); else th.removeAttribute('aria-sort');
   });
   const tm = $('#th-mixed'), td = $('#th-dist');
-  tm.textContent = BASIS[state.mixBasis][0]; tm.title = `${BASIS[state.mixBasis][1]} pupils as a share of the school, January 2026`;
+  tm.textContent = BASIS[state.mixBasis][0];
+  tm.title = state.mixBasis === 'diversity' ? 'Chance, out of 100, that two pupils picked at random are from different broad ethnic groups. January 2026' : `${BASIS[state.mixBasis][1]} pupils as a share of the school, January 2026`;
   td.textContent = ptOK() ? 'Travel' : 'Distance';
-  td.title = ptOK() ? `Fastest public transport journey to ${state.ref.label}, leaving at 16:30 on a weekday. Straight-line distance where no journey was checked.` : `Straight-line distance from the centre of ${state.ref.label}`;
+  td.title = !state.ref ? 'Set a postcode district to measure distance' : ptOK() ? `Fastest public transport journey to ${state.ref.label}, leaving at 16:30 on a weekday. Straight-line distance where no journey has been looked up.` : `Straight-line distance from the centre of ${state.ref.label}`;
   if (!rows.length) {
     $('#rows').innerHTML = `<tr><td colspan="10" class="empty">No schools match. Widen the distance or switch more school types back on.</td></tr>`;
     $('#more').innerHTML = ''; return;
@@ -479,7 +533,7 @@ function renderTable() {
       <td>${pc(s.em5_26)}</td>
       <td>${sg(s.al_va)}</td>
       <td class="l">${s.priv ? '–' : ofHtml(s)}</td>
-      <td>${pc(s.mixv)}</td>
+      <td>${s.priv ? '–' : mixTxt(s.mixv)}</td>
       <td>${dist(s)}</td>
     </tr>`).join('');
   $('#more').innerHTML = rows.length > state.shown ? `<button class="btn" type="button" id="morebtn">Show 40 more of ${rows.length.toLocaleString('en-GB')}</button>` : '';
@@ -494,7 +548,7 @@ function divbar(label, v, max, note) {
   return `<span>${label}</span><span class="track div" title="${label}: ${sg(v)} grades per subject"><i class="${v >= 0 ? 'p' : 'n'}" style="left:${v >= 0 ? 50 : 50 - w}%;width:${w}%"></i></span><span class="v">${sg(v)}${note ? ` <small>${note}</small>` : ''}</span>`;
 }
 
-const whereLine = s => `${esc([s.town, s.pc, s.district].filter(Boolean).join(' · '))} · ${Math.round(km(state.ref, s))} km from ${esc(state.ref.label)}${ptOK() && s.pt != null ? ` · <b>${s.pt} min</b> by public transport` : ''}`;
+const whereLine = s => esc([s.town, s.pc, s.district].filter(Boolean).join(' · ')) + (state.ref ? ` · ${Math.round(km(state.ref, s))} km from ${esc(state.ref.label)}${s.pt != null ? ` · <b>${s.pt} min</b> by public transport` : ''}` : '');
 const med = a => a.length ? a[a.length >> 1] : null;
 function sixth(s) {
   if (s.al_va == null) return '';
@@ -543,8 +597,8 @@ function renderDetail() {
     bar('GCSE results', s.p.a8m, `${f1(s.a8m)} ${pTxt('a8m')}`),
     bar('Sixth form', s.p.al_va, s.al_va == null ? `<small>${s.sixth ? 'no data' : 'no sixth form'}</small>` : `${sg(s.al_va)} ${pTxt('al_va')}`),
     bar('Ofsted', s.p.of_score, `${o ? esc(o.word) : '–'} ${pTxt('of_score')}`),
-    bar(BASIS[state.mixBasis][0], s.p.mixed, `${pc(s.mixv)} ${pTxt('mixed')}`),
-    bar('Liberal-leaning area', s.p.remain, `${pc(s.remain)} Remain ${pTxt('remain')}`),
+    bar(BASIS[state.mixBasis][0], s.p.mixed, `${mixTxt(s.mixv)} ${pTxt('mixed')}`),
+    bar('Remain vote, 2016', s.p.remain, `${pc(s.remain)} ${pTxt('remain')}`),
   ].join('');
   const vmax = Math.max(1, ...[s.cp8_23, s.cp8_24, s.ca8_25, s.ca8_26].filter(v => v != null).map(Math.abs));
   const years = ['24', '25', '26'];
@@ -600,7 +654,7 @@ function renderDetail() {
       <h3>Pupils, January 2026</h3>
       ${e ? `<div class="stack" role="img" aria-label="Ethnic mix of pupils">${ETH.map(([k], i) => e[k] > 0 ? `<i style="flex:${e[k]} 0 0;background:var(--c${i + 1})" title="${ETH[i][1]}: ${pc(e[k])}"></i>` : '').join('')}</div>
       <div class="key">${ETH.map(([k, l], i) => `<span><i style="background:var(--c${i + 1})"></i>${l} <b>${pc(e[k])}</b></span>`).join('')}</div>
-      <p>Mixed heritage <b>${pc(s.mixed)}</b> (England median ${pc(nat.mixed_median)}): White and Black Caribbean <b>${pc(m.mwbc)}</b>, White and Black African ${pc(m.mwba)}, White and Asian ${pc(m.mwa)}, other mixed ${pc(m.mo)}. Largest single group is ${pc(s.largest)} of pupils.</p>` : '<p>No ethnicity figures published for this school.</p>'}
+      <p>Mixed heritage <b>${pc(s.mixed)}</b> (England median ${pc(nat.mixed_median)}): White and Black Caribbean <b>${pc(m.mwbc)}</b>, White and Black African ${pc(m.mwba)}, White and Asian ${pc(m.mwa)}, other mixed ${pc(m.mo)}. Largest single group is ${pc(s.largest)} of pupils.${s.diversity != null ? ` Diversity <b>${Math.round(s.diversity)}</b>: the chance, out of 100, that two pupils picked at random are from different broad groups.` : ''}</p>` : '<p>No ethnicity figures published for this school.</p>'}
       <p>${s.roll ? `${s.roll.toLocaleString('en-GB')} pupils on roll` : ''}${s.fsm != null ? ` · ${pc(s.fsm)} eligible for free school meals` : ''}${s.eal != null ? ` · ${pc(s.eal)} with a first language other than English` : ''}${s.sen != null ? ` · ${pc(s.sen)} of the GCSE cohort with special educational needs` : ''}.</p>
       <p>${esc(s.district || s.la)}: ${s.area_mixed != null ? `${pc(s.area_mixed)} of residents of mixed heritage at the 2021 Census` : ''}${s.remain != null ? `; ${pc(s.remain)} voted Remain in 2016` : ''}.</p>
     </div>
@@ -622,7 +676,7 @@ function renderMap() {
   ladLayer.setStyle({ fillColor: css('--land'), fillOpacity: 1, color: css('--land-line'), weight: .7 });
   const surface = css('--surface'), accent = css('--accent');
   const lm = lim(), ink = css('--ink');
-  if (!lm.pt && lm.v < 9999) L.circle([state.ref.lat, state.ref.lon], { radius: lm.v * 1000, color: accent, weight: 1.2, dashArray: '5 5', fill: false, interactive: false }).addTo(refLayer);
+  if (state.ref && !lm.pt && lm.v < 9999) L.circle([state.ref.lat, state.ref.lon], { radius: lm.v * 1000, color: accent, weight: 1.2, dashArray: '5 5', fill: false, interactive: false }).addTo(refLayer);
   view.slice().reverse().forEach(s => {
     const sel = s.urn === state.sel;
     const mk = L.circleMarker([s.lat, s.lon], {
@@ -643,15 +697,16 @@ function renderMap() {
   const out = !sel && ALL.find(x => x.urn === state.sel);
   if (out) L.circleMarker([out.lat, out.lon], { radius: 9, fillColor: css('--muted'), fillOpacity: 1, color: accent, weight: 3 })
     .bindTooltip(`${esc(out.name)}<br>Outside your current filters`, { direction: 'top', offset: [0, -4] }).addTo(markerLayer);
-  L.circleMarker([state.ref.lat, state.ref.lon], { radius: 6, color: accent, weight: 3, fillColor: surface, fillOpacity: 1 })
+  if (state.ref) L.circleMarker([state.ref.lat, state.ref.lon], { radius: 6, color: accent, weight: 3, fillColor: surface, fillOpacity: 1 })
     .bindTooltip(`Measuring from ${esc(state.ref.label)}`, { direction: 'top' }).addTo(refLayer);
   const labels = ['Under 40', '40 to 54', '55 to 69', '70 to 84', '85 and over'];
-  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + (pview.length ? '<span><i class="ring priv"></i>Private, not ranked</span>' : '') + `<span><i class="ring"></i>${esc(state.ref.label)}</span>`;
+  $('#legend').innerHTML = '<span>Score</span>' + labels.map((l, i) => `<span><i style="background:${seq(i)}"></i>${l}</span>`).join('') + (pview.length ? '<span><i class="ring priv"></i>Private, not ranked</span>' : '') + (state.ref ? `<span><i class="ring"></i>${esc(state.ref.label)}</span>` : '');
 }
 
 function fit() {
   const lm = lim(), c = state.ref;
-  if (lm.pt) {
+  if (!c) map.fitBounds(ladLayer.getBounds(), { padding: [8, 8] });
+  else if (lm.pt) {
     const pts = view.concat(pview).map(s => [s.lat, s.lon]); pts.push([c.lat - .05, c.lon - .08], [c.lat + .05, c.lon + .08]);
     map.fitBounds(pts, { padding: [24, 24] });
   } else if (lm.v < 9999) {
@@ -677,25 +732,69 @@ function update(refit) {
 
 function setRef(text) {
   const raw = String(text || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
+  if (!raw) { state.ref = null; $('#refmsg').textContent = ''; $('#refinput').value = ''; syncWithin(); return true; }
   const m = raw.replace(/\s+/g, '').match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})?$/);
   const code = m ? m[1] : raw.split(' ')[0];
   const hit = OUTC[code];
-  if (!hit) { $('#refmsg').textContent = `No postcode district “${raw || '?'}”. Enter the first half of a postcode, such as SE22 or BN7.`; return false; }
+  if (!hit) { $('#refmsg').textContent = `No postcode district “${raw}”. Enter the first half of a postcode, such as M20 or LS6.`; return false; }
   $('#refmsg').textContent = '';
   state.ref = { label: code, lat: hit[0], lon: hit[1] };
   $('#refinput').value = code;
-  document.querySelectorAll('#presets .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.code === code));
+  $('#ptnote').textContent = '';
   syncWithin();
   return true;
 }
 function syncWithin() {
-  const ok = ptOK(), t = META.transit, el = $('#within');
-  if (!ok && state.within.startsWith('pt:')) state.within = 'km:100';
+  const ok = ptOK(), el = $('#within');
+  if (!state.ref) state.within = 'km:9999';
+  else if (!ok && state.within.startsWith('pt:')) {  // a time limit waits until times are looked up; meanwhile show the area it could reach
+    state.wantPt = +state.within.slice(3); state.within = 'km:' + (KMS.find(k => k >= state.wantPt / 3) || 35);
+  }
   const kms = KMS.map(k => `<option value="km:${k}">${k} km</option>`).join('') + '<option value="km:9999">Anywhere in England</option>';
   el.innerHTML = ok ? `<optgroup label="By public transport">${MINS.map(m => `<option value="pt:${m}">${m} minutes</option>`).join('')}</optgroup><optgroup label="In a straight line">${kms}</optgroup>` : kms;
   el.value = state.within;
-  if (!el.value) { state.within = 'km:100'; el.value = state.within; }
-  $('#withinnote').textContent = !t ? '' : ok ? `Travel times are from the school to ${t.from}, leaving at 16:30 on a weekday.` : `Travel times are only worked out for ${t.from}.`;
+  if (!el.value) { state.within = state.ref ? 'km:35' : 'km:9999'; el.value = state.within; }
+  el.disabled = !state.ref;
+  $('#ptbtn').hidden = !(OPEN && state.ref);
+  $('#withinnote').textContent = !state.ref ? 'Set a postcode district to filter by distance.'
+    : ok ? `Travel times are from the school to the centre of ${state.ref.label}, leaving at 16:30 on a weekday. A time limit only counts schools already looked up.`
+    : OPEN ? 'Travel times come from TfL’s journey planner, which covers London and the home counties.' : '';
+}
+let looking = false;
+async function lookup() {
+  if (looking || !state.ref) return;
+  const ref = state.ref, t = PT[ref.label] = PT[ref.label] || {}, note = $('#ptnote'), btn = $('#ptbtn');
+  // look as far as the time limit could reach (public transport rarely beats 20 km an hour door to door), or the chosen radius
+  const L = lim(), mins = state.wantPt || (L.pt ? L.v : 0), reach = mins ? mins / 3 : Math.min(45, L.v);
+  const near = typed.filter(s => s.km <= reach);
+  const todo = near.filter(s => !(s.urn in t)).sort((a, b) => a.km - b.km).slice(0, 300);
+  if (!todo.length) { note.textContent = near.length ? `Every school of the types you chose within ${Math.round(reach)} km already has a travel time.` : `No school of the types you chose is within ${Math.round(reach)} km.`; return; }
+  looking = true; btn.disabled = true;
+  const d = new Date(); d.setDate(d.getDate() + ((2 - d.getDay() + 7) % 7 || 7));  // next Tuesday
+  const date = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  let i = 0, done = 0, found = 0, failed = 0, streak = 0;
+  const one = async s => {
+    try {
+      const r = await fetch(`https://api.tfl.gov.uk/Journey/JourneyResults/${s.lat},${s.lon}/to/${ref.lat},${ref.lon}?date=${date}&time=1630&timeIs=Departing&journeyPreference=LeastTime`);
+      if (r.status === 404) t[s.urn] = null;  // outside the planner's area
+      else if (!r.ok) throw new Error(r.status);
+      else { const js = (await r.json()).journeys || []; t[s.urn] = js.length ? Math.min(...js.map(j => j.duration)) : null; }
+      if (t[s.urn] != null) found++;
+      streak = 0;
+    } catch (e) { failed++; streak++; }
+    note.textContent = `Looking up travel times: ${++done} of ${todo.length}`;
+  };
+  // a run of failures means the planner is refusing requests for now: stop asking
+  await Promise.all(Array.from({ length: 4 }, async () => { while (i < todo.length && streak < 8) await one(todo[i++]); }));
+  try { localStorage.setItem(PTKEY, JSON.stringify(PT)); } catch (e) {}
+  looking = false; btn.disabled = false;
+  const before = state.within;
+  if (state.ref === ref && state.wantPt && ptOK()) { state.within = 'pt:' + state.wantPt; state.wantPt = null; }
+  syncWithin(); update(state.within !== before);
+  const left = near.filter(s => !(s.urn in t)).length;
+  note.textContent = !found && failed ? 'The journey planner could not be reached. Try again in a minute.'
+    : !found ? 'TfL’s planner has no journeys for these schools. It covers London and the home counties.'
+    : `${found} travel times added.${left ? (failed ? ` ${left} more to look up. TfL limits how many it answers at once: wait a minute, then press again.` : ` ${left} more to look up: press again.`) : ''}`;
 }
 
 function buildFinder() {
@@ -748,10 +847,20 @@ function buildControls() {
   $('#resetw').addEventListener('click', () => { COMPONENTS.forEach(c => { state.w[c.k] = c.def; const i = $('#w-' + c.k); i.value = c.def; i.nextElementSibling.textContent = c.def; }); update(false); });
   $('#checks').innerHTML = CHECKS.map(c => `<label for="c-${c.k}"><input type="checkbox" id="c-${c.k}" data-k="${c.k}" ${state.on[c.k] ? 'checked' : ''}><span>${c.label}</span></label>`).join('');
   $('#checks').addEventListener('change', e => { state.on[e.target.dataset.k] = e.target.checked; state.shown = 40; update(false); });
-  $('#presets').innerHTML = PRESETS.map(p => `<button class="chip" type="button" data-code="${p}" aria-pressed="false">${p}</button>`).join('');
-  $('#presets').addEventListener('click', e => { const c = e.target.dataset.code; if (c && setRef(c)) update(true); });
-  $('#refform').addEventListener('submit', e => { e.preventDefault(); if (setRef($('#refinput').value)) update(true); });
-  $('#within').addEventListener('change', e => { state.within = e.target.value; state.shown = 40; update(true); });
+  $('#refform').addEventListener('submit', e => {
+    e.preventDefault(); const had = !!state.ref;
+    if (!setRef($('#refinput').value)) return;
+    if (!had && state.ref && state.within === 'km:9999') { state.within = 'km:35'; syncWithin(); }  // a first location narrows the list
+    state.shown = 40; update(true);
+  });
+  $('#within').addEventListener('change', e => { state.within = e.target.value; state.wantPt = null; state.shown = 40; update(true); });
+  $('#ptbtn').addEventListener('click', lookup);
+  $('#sharegroup').hidden = !OPEN;
+  $('#copylink').addEventListener('click', () => {
+    const url = location.origin + location.pathname + (linkQuery() ? '?' + linkQuery() : ''), msg = $('#copymsg');
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => { msg.textContent = 'Link copied.'; }, () => { msg.textContent = 'Copy the address from your browser’s address bar.'; });
+  });
+  $('#mixbasis').innerHTML = BASIS_GROUPS.map(([g, ks]) => `<optgroup label="${g}">${ks.map(k => `<option value="${k}">${BASIS[k][1]}</option>`).join('')}</optgroup>`).join('');
   $('#mixbasis').value = state.mixBasis;
   $('#mixbasis').addEventListener('change', e => { state.mixBasis = e.target.value; applyBasis(); update(false); });
   $('#rank thead').addEventListener('click', e => {
@@ -824,23 +933,24 @@ function renderMethod() {
       <ul>
         <li><b>Ofsted</b>: single-word grades ended in 2024 and report cards began in November 2025. Old grades, sub-grades and report cards are mapped to one rough scale. Check the inspection year.</li>
         <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Schools without a sixth form are scored on the other measures.</li>
-        <li><b>Mixed heritage</b>: pupils recorded as White and Black Caribbean, or in all four mixed categories, in the January 2026 school census.</li>
-        <li><b>Liberal-leaning area</b>: the district’s 2016 Remain share. A blunt proxy for social attitudes, nothing more.</li>
+        <li><b>Ethnic mix</b>: from the January 2026 school census. Diversity is the chance, out of 100, that two pupils picked at random are from different broad ethnic groups. You can instead weight the share of pupils from one group.</li>
+        <li><b>Remain vote</b>: the district’s share voting Remain in the 2016 EU referendum, for anyone who wants a rough guide to local attitudes. Its weight starts at zero.</li>
         <li><b>Distance</b>: straight line from the centre of the postcode district.</li>
-        ${META.transit ? `<li><b>Travel time</b>: the fastest public transport journey from the school to ${esc(META.transit.from)}, leaving at 16:30 on a weekday, from TfL’s journey planner. Checked for schools within 45 km.</li>` : ''}
+        ${OPEN ? '<li><b>Travel time</b>: the fastest public transport journey from the school to the centre of your postcode district, leaving at 16:30 next Tuesday. Your browser asks TfL’s journey planner directly, for the schools near enough to matter. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</li>' : ''}
       </ul></div>
     <div><h3>Private schools</h3>
       <p>Private schools are not ranked. Most enter pupils for IGCSEs, which the GCSE tables exclude, and no pupil background data is published for them, so adjusted progress cannot be worked out.</p>
       <p>A-level value added is published for both sectors and controls for GCSE grades. It is the only like-for-like comparison there is. It covers the sixth form alone and does not adjust for family income.</p></div>
     <div><h3>Sources</h3>
       <ul>${Object.values(src).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <p>Built ${esc(META.built || '')}. ${S.length.toLocaleString('en-GB')} mainstream state secondaries with 2026 results and ${P.length} private schools with A-level results.</p></div>`;
+      <p>Built ${esc(META.built || '')}. ${S.length.toLocaleString('en-GB')} mainstream state secondaries with 2026 results and ${P.length} private schools with A-level results.</p>
+      <p>Code and method: <a href="https://github.com/henryhadlow/school-mapper">github.com/henryhadlow/school-mapper</a></p></div>`;
 }
 
 function initMap(lads) {
   map = L.map('map', { preferCanvas: true, renderer: L.canvas({ tolerance: 6 }), zoomSnap: .25, minZoom: 5, maxZoom: 14, attributionControl: true });
   map.attributionControl.setPrefix(false).addAttribution('Boundaries: ONS, Open Government Licence');
-  const tiles = /github\.io$|^localhost$|^127\./.test(location.hostname);
+  const tiles = OPEN;
   if (tiles) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', opacity: .55 }).addTo(map);
   ladLayer = L.geoJSON(lads, { interactive: false, style: { fillOpacity: tiles ? 0 : 1 } }).addTo(map);
   if (tiles) ladLayer.setStyle = function () { L.GeoJSON.prototype.setStyle.call(this, { fillOpacity: 0, color: css('--land-line'), weight: .7 }); return this; };
@@ -863,7 +973,8 @@ Promise.all(['data/schools.json', 'data/meta.json', 'data/outcodes.json', 'data/
   .then(([schools, meta, outc, lads, priv]) => {
     S = schools; P = priv; ALL = S.concat(P); META = meta; OUTC = outc;
     prepare(); buildControls(); buildFinder(); initMap(lads);
-    if (!setRef(state.refCode || 'SE3')) setRef('SE3');
+    if (!state.refCode || !setRef(state.refCode)) setRef('');
+    if (state.sel && !ALL.some(s => s.urn === state.sel)) { state.sel = null; state.pinned = false; }
     renderMethod(); update(true);
     document.addEventListener('click', e => {
       if (!e.target.closest('.glink')) return;
