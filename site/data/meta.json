@@ -1,0 +1,196 @@
+{
+ "built": "2026-12-14",
+ "n_schools": 3295,
+ "national": {
+  "a8_26": 47.6,
+  "em5_26": 47.9,
+  "mixed_median": 6.1,
+  "mixed_p90": 13.1
+ },
+ "models": {
+  "p8_2024": {
+   "n_schools": 3256,
+   "r2": 0.498,
+   "cv_r2": 0.491,
+   "resid_sd": 0.351,
+   "coef": {
+    "const": 0.34,
+    "dis": -1.565,
+    "dis2": 1.57,
+    "eal": 0.388,
+    "girls": 0.192,
+    "sen": -0.306,
+    "eth_wo": 0.105,
+    "eth_grt": -3.339,
+    "eth_mwbc": -2.664,
+    "eth_mwba": -1.608,
+    "eth_mwa": 3.869,
+    "eth_mo": 0.065,
+    "eth_ind": 0.324,
+    "eth_pak": -0.04,
+    "eth_ban": 0.349,
+    "eth_chi": 3.414,
+    "eth_ao": -0.157,
+    "eth_bc": 0.765,
+    "eth_ba": 0.286,
+    "eth_bo": 0.497,
+    "eth_oth": 0.583,
+    "dis_x_wb": -1.651,
+    "dis_x_eal": -0.693,
+    "ks2": 0.017,
+    "ks2sq": -0.0
+   }
+  },
+  "a8_2024": {
+   "n_schools": 3257,
+   "r2": 0.841,
+   "cv_r2": 0.839,
+   "resid_sd": 3.579,
+   "coef": {
+    "const": 49.14,
+    "dis": -15.855,
+    "dis2": 17.532,
+    "eal": 4.164,
+    "girls": 1.837,
+    "sen": -3.024,
+    "eth_wo": 0.388,
+    "eth_grt": -31.842,
+    "eth_mwbc": -23.017,
+    "eth_mwba": -16.473,
+    "eth_mwa": 45.849,
+    "eth_mo": 1.641,
+    "eth_ind": 2.568,
+    "eth_pak": -1.177,
+    "eth_ban": 2.839,
+    "eth_chi": 44.562,
+    "eth_ao": -1.956,
+    "eth_bc": 2.565,
+    "eth_ba": 2.776,
+    "eth_bo": 3.73,
+    "eth_oth": 4.977,
+    "dis_x_wb": -17.721,
+    "dis_x_eal": -6.816,
+    "ks2": 2.084,
+    "ks2sq": 0.028
+   }
+  },
+  "a8_2025": {
+   "n_schools": 3256,
+   "r2": 0.809,
+   "cv_r2": 0.805,
+   "resid_sd": 3.88,
+   "coef": {
+    "const": 46.493,
+    "dis": -21.582,
+    "dis2": 19.498,
+    "eal": 3.83,
+    "girls": 1.781,
+    "sen": -6.224,
+    "eth_wo": -1.291,
+    "eth_grt": -45.181,
+    "eth_mwbc": -23.94,
+    "eth_mwba": -7.21,
+    "eth_mwa": 59.529,
+    "eth_mo": 5.255,
+    "eth_ind": 1.754,
+    "eth_pak": -1.166,
+    "eth_ban": 3.763,
+    "eth_chi": 51.304,
+    "eth_ao": -2.596,
+    "eth_bc": 1.462,
+    "eth_ba": 3.878,
+    "eth_bo": 4.81,
+    "eth_oth": 8.061,
+    "dis_x_wb": -14.303,
+    "dis_x_eal": -6.262,
+    "ks2": 1.251,
+    "ks2sq": 0.016,
+    "hpa": 15.141,
+    "lpa": 5.696
+   }
+  },
+  "a8_2026": {
+   "n_schools": 3257,
+   "r2": 0.799,
+   "cv_r2": 0.794,
+   "resid_sd": 3.935,
+   "coef": {
+    "const": 47.153,
+    "dis": -24.895,
+    "dis2": 22.803,
+    "eal": 2.679,
+    "girls": 1.872,
+    "sen": -8.248,
+    "eth_wo": -0.034,
+    "eth_grt": -49.404,
+    "eth_mwbc": -29.358,
+    "eth_mwba": 0.248,
+    "eth_mwa": 62.474,
+    "eth_mo": 13.142,
+    "eth_ind": 3.033,
+    "eth_pak": 0.253,
+    "eth_ban": 4.807,
+    "eth_chi": 54.465,
+    "eth_ao": 0.166,
+    "eth_bc": 1.639,
+    "eth_ba": 4.871,
+    "eth_bo": 11.196,
+    "eth_oth": 5.623,
+    "dis_x_wb": -11.066,
+    "dis_x_eal": -4.66,
+    "ks2": 1.13,
+    "ks2sq": 0.016,
+    "hpa": 14.732,
+    "lpa": 5.599
+   }
+  }
+ },
+ "validation": {
+  "my_cp8_2024_vs_fft_cp8_2023": [
+   0.772,
+   3238
+  ],
+  "raw_p8_2024_vs_raw_p8_2023": [
+   0.897,
+   3244
+  ],
+  "raw_p8_2023_vs_fft_cp8_2023": [
+   0.791,
+   3261
+  ],
+  "raw_p8_2024_vs_my_cp8_2024": [
+   0.719,
+   3265
+  ],
+  "cp8_2024_vs_ca8_2024": [
+   0.982,
+   3265
+  ],
+  "cp8_2024_vs_ca8_2025": [
+   0.778,
+   3264
+  ],
+  "ca8_2025_vs_ca8_2026": [
+   0.803,
+   3265
+  ],
+  "fft_cp8_2023_vs_ca8_2026": [
+   0.626,
+   3238
+  ]
+ },
+ "weights": {
+  "cp8_23": 0.2,
+  "cp8_24": 0.3,
+  "ca8_25": 0.25,
+  "ca8_26": 0.25
+ },
+ "sources": {
+  "ks4": "DfE Key stage 4 performance, 2025/26 provisional (published 15 Oct 2026); 2024/25 and 2023/24 final",
+  "census": "DfE Schools, pupils and their characteristics, January 2026 census",
+  "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
+  "gias": "DfE Get Information about Schools, 13 December 2026",
+  "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
+  "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results"
+ }
+}
