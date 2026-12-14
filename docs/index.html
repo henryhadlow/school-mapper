@@ -1083,6 +1083,7 @@ Promise.all(['data/schools.json', 'data/meta.json', 'data/outcodes.json', 'data/
     if (!state.refCode || !await setRef(state.refCode)) await setRef('');
     if (state.sel && !ALL.some(s => s.urn === state.sel)) { state.sel = null; state.pinned = false; }
     renderMethod(); update(true);
+    if (state.pinned && state.sel) focus(ALL.find(x => x.urn === state.sel));  // a link that names a school opens on its catchment
     document.addEventListener('click', e => {
       if (!e.target.closest('.glink')) return;
       e.preventDefault();
