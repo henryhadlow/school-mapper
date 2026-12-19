@@ -44,6 +44,7 @@ centre of its schools' postcodes. Public transport times are not stored. On requ
 | GCSE results | DfE KS4 performance | Attainment 8, three-year average; grade 5+ in English and maths. |
 | Sixth form (`al_va`) | DfE 16 to 18 performance, 2023/24 and 2024/25 | A-level value added: grades per A level above or below students nationally with the same GCSE results. Student-weighted two-year mean. Weight starts at zero; when weighted, a school with no sixth-form figure counts as average. |
 | Ofsted | Ofsted management information | Old overall grades, post-2024 sub-grades and 2025 report cards mapped to one rough 0 to 1 scale. |
+| Progress by pupil group | DfE KS4 performance data, 2024 | Official Progress 8 for low, middle and high prior attainers, and for disadvantaged and other pupils (`p8lpa_24`, `p8mpa_24`, `p8hpa_24`, `p8dis_24`, `p8nondis_24`). Shown in the school panel, not scored: one year only, small groups, not adjusted for background. |
 | Ethnic mix | DfE school census, January 2026 | Whole-school shares. Measured as diversity (the chance two pupils picked at random are from different broad groups) or as the share of pupils from one group. Weight starts at zero. |
 | Area context | Census 2021 (TS021); 2016 EU referendum | District share of mixed-heritage residents; district Remain share. The Remain share is only weighted when the address includes `remain=`. |
 | Distance | GIAS coordinates | Straight line from a postcode district centroid. |

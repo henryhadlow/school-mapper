@@ -141,7 +141,7 @@ perf = perf.sort_values("pupil_count", ascending=False).drop_duplicates(["time_p
 rows = {}
 for y in YEARS:
     p = perf[perf.time_period == y]
-    w = p.pivot(index="urn", columns="bk", values=["pupil_count", "attainment8_average", "progress8_average"])
+    w = p.pivot(index="urn", columns="bk", values=["pupil_count", "attainment8_average", "progress8_average", "progress8_lower_95_ci", "progress8_upper_95_ci"])
     t = p[p.bk == "all"].set_index("urn")
     d = pd.DataFrame(index=t.index)
     d["n"] = t.pupil_count
@@ -159,6 +159,7 @@ for y in YEARS:
             d["pct_" + k] = 100 * pc[k].reindex(d.index) / d.n
             d["a8_" + k] = a8[k].reindex(d.index)
             d["p8_" + k] = p8[k].reindex(d.index)
+            d["p8hw_" + k] = ((w["progress8_upper_95_ci"][k] - w["progress8_lower_95_ci"][k]) / 2).reindex(d.index)
     # a school that changed URN mid-period has two rows; keep the one that carries the data
     i = info[info.time_period == y].assign(_has=lambda t: num(t.sen_pupil_percent).notna().astype(int) + num(t.ks2_scaledscore_average).notna(),
                                            _n=lambda t: num(t.endks4_pupil_count))
@@ -529,6 +530,10 @@ for u in keep:
                 s["p8ci_24"] = [r1(R.p8lo, 2), r1(R.p8hi, 2)]
                 for k in ["boys", "nondis", "dis", "hpa", "mpa", "lpa"]:
                     s[f"p8{k}_24"] = r1(R.get("p8_" + k), 2)
+                # half-width of the 95% interval for each group's Progress 8: a third of a year group is a small sample
+                g = {k: r1(R.get("p8hw_" + k), 2) for k in ["lpa", "mpa", "hpa", "dis", "nondis"]}
+                if any(v is not None for v in g.values()):
+                    s["p8g_24"] = {k: v for k, v in g.items() if v is not None}
                 s["ks2_24"] = r1(R.ks2)
                 s["hpa_24"] = r1(R.get("pct_hpa"))
     s["em4"] = r1(L.em4)
@@ -729,7 +734,7 @@ with open(OUT / "schools.json", "w") as f:  # one array, one school per line
 if "cp" in df:  # published last distance offered, flattened for the CSV
     for k_, c_ in [("km", "pub_km"), ("hi", "pub_km_max"), ("y", "pub_year")]:
         df[c_] = [x.get(k_) if isinstance(x, dict) else None for x in df.cp]
-flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded", "al_vay", "ad_q", "al_ci", "cp"] if c in df])
+flat = df.drop(columns=[c for c in ["eth", "mix", "ethd", "of_grades", "p8ci_24", "of_ungraded", "al_vay", "ad_q", "al_ci", "cp", "p8g_24"] if c in df])
 flat.to_csv(OUT / "schools.csv", index=False)
 
 # boundaries: just what the map needs

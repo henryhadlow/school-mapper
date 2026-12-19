@@ -415,6 +415,8 @@ const save = () => {
   if (OPEN) try { const q = linkQuery(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '')); } catch (e) {}
 };
 
+const GROUPS = [['lpa', 'Low prior attainers'], ['mpa', 'Middle prior attainers'], ['hpa', 'High prior attainers'], ['dis', 'Disadvantaged'], ['nondis', 'Not disadvantaged']];
+let DISGAP = null;
 let S = [], P = [], ALL = [], META = {}, OUTC = {}, ALV = [], PALV = [], VAS = [], view = [], pview = [], typed = [];
 const quant = (sorted, q) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : null;
 const bandOf = p => p == null ? null : p >= 90 ? 'top 10%' : p >= 75 ? 'top quarter' : p > 25 ? 'middle half' : p > 10 ? 'bottom quarter' : 'bottom 10%';
@@ -455,6 +457,12 @@ function prepare() {
     if (k === 'al_va') ALV = sorted;
     if (k === 'va') VAS = sorted;
   });
+  // official 2024 Progress 8 for groups of pupils, each ranked against the same group at other schools
+  GROUPS.forEach(([k]) => {
+    const f = 'p8' + k + '_24', sorted = pool.map(s => s[f]).filter(v => v != null).sort((x, y) => x - y);
+    S.forEach(s => { s.p[f] = s[f] == null ? null : percentileOf(sorted, s[f]); });
+  });
+  DISGAP = med(pool.filter(s => s.p8dis_24 != null && s.p8nondis_24 != null).map(s => s.p8dis_24 - s.p8nondis_24).sort((x, y) => x - y));
   PALV = P.map(s => s.al_va).filter(v => v != null).sort((x, y) => x - y);
   P.forEach(s => { s.p.al_va = s.al_va == null ? null : percentileOf(ALV, s.al_va); s.pp = s.al_va == null ? null : percentileOf(PALV, s.al_va); });
   applyBasis();
@@ -584,6 +592,35 @@ function divbar(label, v, max, note) {
   if (v == null) return `<span>${label}</span><span class="track div"></span><span class="v"><small>no data</small></span>`;
   const w = Math.min(50, 50 * Math.abs(v) / max);
   return `<span>${label}</span><span class="track div" title="${label}: ${sg(v)} grades per subject"><i class="${v >= 0 ? 'p' : 'n'}" style="left:${v >= 0 ? 50 : 50 - w}%;width:${w}%"></i></span><span class="v">${sg(v)}${note ? ` <small>${note}</small>` : ''}</span>`;
+}
+
+// Who made the progress: official 2024 Progress 8 for low, middle and high prior attainers, and by disadvantage
+function groupsHtml(s) {
+  const have = GROUPS.filter(([k]) => s['p8' + k + '_24'] != null);
+  if (have.length < 2) return '';
+  const val = k => s['p8' + k + '_24'], hw = k => (s.p8g_24 || {})[k], vmax = Math.max(1, ...have.map(([k]) => Math.abs(val(k))));
+  const row = ([k, label]) => divbar(label, val(k), vmax, pctShort(s.p['p8' + k + '_24']));
+  const pa = have.filter(([k]) => /pa$/.test(k)), out = [];
+  if (pa.length >= 2) {
+    const srt = pa.slice().sort((a, b) => val(b[0]) - val(a[0])), [hi, lo] = [srt[0], srt[srt.length - 1]];
+    const clear = hw(hi[0]) != null && hw(lo[0]) != null && val(hi[0]) - val(lo[0]) > Math.hypot(hw(hi[0]), hw(lo[0]));
+    out.push(clear
+      ? `<b>${hi[1]} did best</b> (${sg(val(hi[0]))}) and ${lo[1].toLowerCase()} least well (${sg(val(lo[0]))}): a gap wider than chance alone would explain.`
+      : `<b>No clear difference</b> between low, middle and high prior attainers: the gaps are within the margin of error${hw(hi[0]) != null ? ` (up to ±${Math.max(...pa.map(([k]) => hw(k) || 0)).toFixed(1)} on each figure)` : ''}.`);
+  }
+  if (val('dis') != null && val('nondis') != null && DISGAP != null) {
+    const gap = val('dis') - val('nondis'), m = hw('dis') != null && hw('nondis') != null ? Math.hypot(hw('dis'), hw('nondis')) : null;
+    const diff = gap - DISGAP, word = m == null || Math.abs(diff) <= m ? 'about the usual gap' : diff > 0 ? '<b>a clearly smaller gap than usual</b>' : '<b>a clearly wider gap than usual</b>';
+    out.push(`Disadvantaged pupils scored ${Math.abs(gap).toFixed(2)} ${gap < 0 ? 'below' : 'above'} the rest here. At the typical school they score ${Math.abs(DISGAP).toFixed(2)} below, so this is ${word}.`);
+  }
+  return `
+    <div class="sect">
+      <h3>Who made the progress, 2024</h3>
+      <div class="bars">${have.map(row).join('')}</div>
+      ${out.map(x => `<p>${x}</p>`).join('')}
+      <p>Official Progress 8 for groups of pupils: grades per subject above or below pupils across England who had the same primary school results. Low, middle and high are those results at age 11: below, at, or well above the expected standard. The small figure ranks each group against the same group at other schools.</p>
+      <p>Treat it as a hint. It is one year, the only recent one with this measure, because the 2025 and 2026 year groups sat no primary school tests in the pandemic. Each group is part of one year group, so its figure is uncertain. It is not adjusted for pupil background, and the adjusted figures above cannot be split this way.</p>
+    </div>`;
 }
 
 const whereLine = s => esc([s.town, s.pc, s.district].filter(Boolean).join(' · ')) + (state.ref ? ` · ${Math.round(km(state.ref, s))} km from ${esc(state.ref.label)}${s.pt != null ? ` · <b>${s.pt} min</b> by public transport` : ''}` : '');
@@ -718,8 +755,9 @@ function renderDetail() {
         ${divbar('2023', s.cp8_23, vmax, 'Datalab')}${divbar('2024', s.cp8_24, vmax)}${divbar('2025', s.ca8_25, vmax)}${divbar('2026', s.ca8_26, vmax)}
       </div>
       <p>${s.va != null ? `Overall <b>${sg(s.va)}</b>: <b>${bandOf(s.p.va)}</b> of schools in England. ${GLINK}` : ''}</p>
-      <p>Grades per subject above or below schools with similar pupils. ${s.p8_24 != null ? `Official Progress 8 in 2024 was <b>${sg(s.p8_24)}</b>${s.p8ci_24 && s.p8ci_24[0] != null ? ` (95% interval ${sg(s.p8ci_24[0])} to ${sg(s.p8ci_24[1])})` : ''}${s.p8boys_24 != null ? `; boys ${sg(s.p8boys_24)}` : ''}${s.p8hpa_24 != null ? `; high prior attainers ${sg(s.p8hpa_24)}` : ''}.` : ''}</p>
+      <p>Grades per subject above or below schools with similar pupils. ${s.p8_24 != null ? `Official Progress 8 in 2024 was <b>${sg(s.p8_24)}</b>${s.p8ci_24 && s.p8ci_24[0] != null ? ` (95% interval ${sg(s.p8ci_24[0])} to ${sg(s.p8ci_24[1])})` : ''}${s.p8boys_24 != null ? `; boys ${sg(s.p8boys_24)}` : ''}.` : ''}</p>
     </div>
+    ${groupsHtml(s)}
     <div class="sect">
       <h3>GCSE results</h3>
       <table class="mini">
@@ -1069,6 +1107,7 @@ function renderMethod() {
     <div><h3>Other measures</h3>
       <ul>
         <li><b>Ofsted</b>: single-word grades ended in 2024 and report cards began in November 2025. Old grades, sub-grades and report cards are mapped to one rough scale. Check the inspection year.</li>
+        <li><b>Who made the progress</b>: the DfE’s official Progress 8 for 2024, split by pupils’ results at age 11 (low, middle, high) and by disadvantage. It is shown for each school but not scored: it covers one year, each group is small, and it is not adjusted for pupil background.</li>
         <li><b>Sixth form</b>: the DfE’s A-level value added for 2024 and 2025. It compares each student’s grades with students across England who had the same GCSE results. Its weight starts at zero, because it describes a different stage from the GCSE years. If you weight it, a school with no sixth form, or no published figure, counts as average.</li>
         <li><b>Ethnic mix</b>: from the January 2026 school census. Diversity is the chance, out of 100, that two pupils picked at random are from different broad ethnic groups. You can instead weight the share of pupils from one group.</li>
         <li><b>Remain vote</b>: the district’s share voting Remain in the 2016 EU referendum, for anyone who wants a rough guide to local attitudes. It is about the area, not the school, so it is left out unless the address asks for it: add <code>remain=1</code> (up to 10) to the link and a slider for it appears.</li>
