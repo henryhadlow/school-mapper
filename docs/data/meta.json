@@ -206,13 +206,28 @@
   "ca8_25": 0.25,
   "ca8_26": 0.25
  },
+ "stay": {
+  "n": 3185,
+  "median_change": -2.5,
+  "p10_change": -11.8,
+  "median_pe_rate": 0.17,
+  "median_susp": 7.1,
+  "top5_change": -2.9,
+  "top5_pe_rate": 0.15,
+  "top5_susp": 6.1,
+  "r_va_change": -0.03,
+  "r_va_pe": -0.08,
+  "r_va_susp": -0.21,
+  "exclusion_years": "2022/23 to 2024/25"
+ },
  "n_private": 421,
  "sources": {
   "ks4": "DfE Key stage 4 performance, 2025/26 provisional (published 15 Oct 2026); 2024/25 and 2023/24 final",
   "census": "DfE Schools, pupils and their characteristics, January 2026 census",
   "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
   "gias": "DfE Get Information about Schools, 13 December 2026",
-  "admissions": "DfE Secondary and primary school applications and offers, 2026 entry (first preferences and offers by school); cut-off distances published by Leeds and Haringey councils",
+  "admissions": "DfE Secondary and primary school applications and offers, 2026 entry (first preferences and offers by school); last distances offered published by Greenwich, Haringey, Leeds and Lewisham councils",
+  "stay": "DfE Schools, pupils and their characteristics, school-level data for January 2022, 2025 and 2026; DfE Suspensions and permanent exclusions in England, school level, 2022/23 to 2024/25",
   "ks5": "DfE 16 to 19 performance, school-level A-level results and value added, 2023/24 and 2024/25",
   "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
   "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results"

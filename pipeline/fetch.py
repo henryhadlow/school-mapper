@@ -28,6 +28,11 @@ FILES = {
     "ks5/perf.csv": EES.format("eb2322e3-5976-42f2-ae83-900f26e92bd9"),
     # DfE applications and offers, 2026 entry: all files, including first preferences and offers by school
     "admissions/all.zip": "https://content.explore-education-statistics.service.gov.uk/api/releases/0bf4f9cf-721d-44e3-8473-266c87e17e00/files?fromPage=ReleaseDownloads",
+    # DfE school census, one row per school, for tracking year groups: January 2022 and January 2025
+    "census/school_2022.csv": "https://content.explore-education-statistics.service.gov.uk/api/releases/b71871a9-3207-4e83-8c5f-15eefdd2f458/files/e8e3b219-fc2b-4879-b865-08db084499bf",
+    "census/school_2025.csv": "https://content.explore-education-statistics.service.gov.uk/api/releases/63491b17-2037-4533-b719-d3656aaf6ed5/files/3dc88c32-da52-4aff-b6d0-0126de016844",
+    # DfE suspensions and permanent exclusions, school level, 2024/25 release (all years)
+    "exclusions/school.csv": EES.format("a4b5a46f-5bed-42b5-91b8-93620a04001e"),
     # Ofsted management information: latest, and the last file with an overall grade for every school
     "ofsted/latest.csv": GOV + "6b1824a4c1defdb83a50f5ca/Management_information_-_state-funded_schools_-_latest_inspections_as_at_30_November_2026.csv",
     "ofsted/aug2024.csv": GOV + "66e1478fdb528c56bc8e830c/Management_information_-_state-funded_schools_-_latest_inspections_as_at_31_Aug_2024.csv",

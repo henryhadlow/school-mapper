@@ -659,6 +659,62 @@ if azip.exists():
         s.pop("_spare", None), s.pop("_q", None), s.pop("_floor", None)
     print("admissions matched", sum("ad_off" in s for s in schools), "| catchment estimates", n_est, "| room for all", sum(bool(s.get("ad_spare")) for s in schools))
 
+# ------------------------------------------------- who stays: year-group shrinkage and exclusions
+# A pupil who leaves before the January of Year 11 does not count in a school's GCSE results.
+# Track each year group through the January censuses, and add the DfE's exclusion figures.
+stay_meta = None
+c22f, c25f, exf = RAW / "census" / "school_2022.csv", RAW / "census" / "school_2025.csv", RAW / "exclusions" / "school.csv"
+if c22f.exists() and c25f.exists() and exf.exists():
+    def year_groups(path, urncol):
+        d = pd.read_csv(path, dtype=str, encoding="utf-8-sig", encoding_errors="replace", low_memory=False)
+        out = pd.DataFrame({"urn": d[urncol].map(current_urn)})
+        for y in range(7, 12):
+            cols = [c for c in d.columns if c.lower().replace("-", " ").endswith(f"year group {y}") and "time" in c.lower()]
+            assert len(cols) == 4, (path, y, cols)  # full/part-time by sex
+            out[y] = sum(num(d[c]).fillna(0) for c in cols)
+        return out.groupby("urn").sum()
+    g22, g25 = year_groups(c22f, "URN"), year_groups(c25f, "urn")
+    ex = pd.read_csv(exf, dtype=str, encoding="utf-8-sig")
+    EXY = ["202223", "202324", "202425"]
+    ex = ex[ex.time_period.isin(EXY) & (ex.education_phase == "State-funded secondary")].copy()
+    ex["urn"] = ex.school_urn.map(current_urn)
+    for c in ["headcount", "perm_excl", "one_plus_susp"]:
+        ex[c] = num(ex[c])
+    exg = ex.groupby("urn").agg(head=("headcount", "sum"), pe=("perm_excl", "sum"), op=("one_plus_susp", "sum"), yrs=("time_period", "nunique"))
+    y11_26, y10_26 = yg.get("Year group 11"), yg.get("Year group 10")
+    for s in schools:
+        u = s["urn"]
+        if s.get("low") is None or s["low"] > 11:
+            continue
+        # the 2026 GCSE year group: Year 7 in January 2022, Year 10 in January 2025, Year 11 in January 2026
+        a7 = g22[7].get(u); a10 = g25[10].get(u); a11 = y11_26.get(u) if y11_26 is not None else None
+        if a7 and a7 >= 30 and a11 and a11 > 0:
+            s["st_y7"], s["st_y11"] = int(a7), int(a11)
+            s["st_ch"] = r1(100 * (a11 / a7 - 1), 1)
+            if a10 and a10 > 0:
+                s["st_y10"] = int(a10)
+        # the 2025 GCSE year group: Year 8 in January 2022, Year 11 in January 2025
+        b8, b11 = g22[8].get(u), g25[11].get(u)
+        if b8 and b8 >= 30 and b11 and b11 > 0:
+            s["st_prev"] = r1(100 * (b11 / b8 - 1), 1)
+        if u in exg.index and exg.at[u, "head"] > 0 and exg.at[u, "yrs"] >= 2:
+            e_ = exg.loc[u]
+            s["ex_pe"] = int(e_.pe)                      # permanent exclusions over the years covered
+            s["ex_yrs"] = int(e_.yrs)
+            s["ex_pe_rate"] = r1(100 * e_.pe / e_["head"], 2)  # per 100 pupils per year
+            s["ex_susp"] = r1(100 * e_.op / e_["head"], 1)     # % of pupils suspended at least once in a year
+    sd = pd.DataFrame([{k: s.get(k) for k in ["va", "st_ch", "ex_pe_rate", "ex_susp"]} for s in schools if s.get("low") is not None and s["low"] <= 11])
+    top = sd[sd.va >= sd.va.quantile(0.95)]
+    stay_meta = {
+        "n": int(sd.st_ch.notna().sum()),
+        "median_change": r1(float(sd.st_ch.median()), 1), "p10_change": r1(float(sd.st_ch.quantile(0.1)), 1),
+        "median_pe_rate": r1(float(sd.ex_pe_rate.median()), 2), "median_susp": r1(float(sd.ex_susp.median()), 1),
+        "top5_change": r1(float(top.st_ch.median()), 1), "top5_pe_rate": r1(float(top.ex_pe_rate.median()), 2), "top5_susp": r1(float(top.ex_susp.median()), 1),
+        "r_va_change": r1(float(sd.va.corr(sd.st_ch)), 2), "r_va_pe": r1(float(sd.va.corr(sd.ex_pe_rate)), 2), "r_va_susp": r1(float(sd.va.corr(sd.ex_susp)), 2),
+        "exclusion_years": "2022/23 to 2024/25",
+    }
+    print("who stays:", stay_meta)
+
 # private schools with A-level results: shown as an unranked layer
 private = []
 pg = gi[(gi["EstablishmentTypeGroup (name)"] == "Independent schools") & (num(gi.Easting) > 0) & gi.index.isin(k5last.index)]
@@ -716,13 +772,15 @@ meta = {
     "models": models,
     "validation": validation,
     "weights": W,
+    "stay": stay_meta,
     "n_private": len(private),
     "sources": {
         "ks4": "DfE Key stage 4 performance, 2025/26 provisional (published 15 Oct 2026); 2024/25 and 2023/24 final",
         "census": "DfE Schools, pupils and their characteristics, January 2026 census",
         "ofsted": "Ofsted state-funded schools management information, as at 30 November 2026 (and 31 August 2024 for older overall grades)",
         "gias": "DfE Get Information about Schools, 13 December 2026",
-        "admissions": "DfE Secondary and primary school applications and offers, 2026 entry (first preferences and offers by school); cut-off distances published by Leeds and Haringey councils",
+        "admissions": "DfE Secondary and primary school applications and offers, 2026 entry (first preferences and offers by school); last distances offered published by Greenwich, Haringey, Leeds and Lewisham councils",
+        "stay": "DfE Schools, pupils and their characteristics, school-level data for January 2022, 2025 and 2026; DfE Suspensions and permanent exclusions in England, school level, 2022/23 to 2024/25",
         "ks5": "DfE 16 to 19 performance, school-level A-level results and value added, 2023/24 and 2024/25",
         "fft": "FFT Education Datalab, Contextualising Progress 8 annex (2023 results)",
         "area": "ONS Census 2021 table TS021; Electoral Commission 2016 EU referendum results",
